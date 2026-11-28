@@ -16,6 +16,30 @@ public class PaymentsController : ControllerBase
 
     private string UserId => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
 
+    [AllowAnonymous]
+    [HttpGet("stripe/config")]
+    public IActionResult GetStripeConfig() => Ok(_stripe.GetConfig());
+
+    [Authorize]
+    [HttpPost("stripe/create-payment-intent")]
+    public async Task<IActionResult> CreatePaymentIntent(CreatePaymentIntentRequest req)
+    {
+        var r = await _stripe.CreatePaymentIntentAsync(UserId, req.OrderId);
+        return r.Error is not null
+            ? StatusCode(r.StatusCode, ApiResponse.Fail(r.Error))
+            : Ok(r.Data);
+    }
+
+    [Authorize]
+    [HttpPost("stripe/verify-payment-intent")]
+    public async Task<IActionResult> VerifyPaymentIntent(VerifyPaymentIntentRequest req)
+    {
+        var r = await _stripe.VerifyPaymentIntentAsync(UserId, req.PaymentIntentId);
+        return r.Error is not null
+            ? StatusCode(r.StatusCode, ApiResponse.Fail(r.Error))
+            : Ok(r.Data);
+    }
+
     [Authorize]
     [HttpPost("stripe/create-checkout-session")]
     public async Task<IActionResult> CreateCheckoutSession(CreateStripeSessionRequest req)

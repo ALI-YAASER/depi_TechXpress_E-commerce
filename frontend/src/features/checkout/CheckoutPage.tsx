@@ -13,6 +13,7 @@ import { useShop } from "../../context/ShopContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { EGYPT_GOVERNORATES } from "../../types/cart";
 import { orderService } from "../../services/orderService";
+import PaymentDetailsPanel, { type StripePaymentHandle } from "../../components/common/PaymentDetailsPanel";
 import type { AddressDto } from "../../types/order";
 
 export default function CheckoutPage() {
@@ -48,7 +49,9 @@ export default function CheckoutPage() {
   const [selectedAddressId, setSelectedAddressId] = useState<number | null>(null);
   const [useCustomAddress, setUseCustomAddress] = useState(false);
 
-  const [paymentMethod, setPaymentMethod] = useState<"CashOnDelivery" | "InstaPay" | "Stripe">("CashOnDelivery");
+  const [paymentGroup, setPaymentGroup] = useState<"CashOnDelivery" | "Digital" | "Stripe">("CashOnDelivery");
+  const [digitalMethod, setDigitalMethod] = useState<"InstaPay" | "SmartWallet">("InstaPay");
+  const paymentMethod = paymentGroup === "Digital" ? digitalMethod : paymentGroup;
 
   const [promoCode, setPromoCode] = useState("");
   const [discountAmount, setDiscountAmount] = useState(0);
@@ -56,6 +59,7 @@ export default function CheckoutPage() {
   const [promoError, setPromoError] = useState("");
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [stripeHandle, setStripeHandle] = useState<StripePaymentHandle | null>(null);
   const [formError, setFormError] = useState("");
 
   useEffect(() => {
@@ -195,7 +199,9 @@ export default function CheckoutPage() {
           ? "Cash on Delivery"
           : paymentMethod === "InstaPay"
             ? "InstaPay Egypt"
-            : "Stripe (Card)";
+            : paymentMethod === "SmartWallet"
+              ? "Smart Wallet"
+              : "Stripe (Card)";
 
       const completedOrderData = {
         orderId: createdOrderId,
@@ -220,14 +226,32 @@ export default function CheckoutPage() {
       localStorage.setItem("techxpress_last_order", JSON.stringify(completedOrderData));
 
       if (paymentMethod === "Stripe" && createdOrderId) {
-        const origin = window.location.origin;
-        const stripeSession = await orderService.createStripeCheckoutSession(
-          createdOrderId,
-          `${origin}/order-confirmation/${orderReference}?session_id={CHECKOUT_SESSION_ID}`,
-          `${origin}/checkout?payment=cancelled&order=${orderReference}`
-        );
-        window.location.href = stripeSession.url;
-        return;
+        if (stripeHandle) {
+          const intent = await orderService.createPaymentIntent(createdOrderId);
+          const confirmedIntentId = await stripeHandle.confirmPayment(intent.clientSecret, fullName.trim());
+          await orderService.verifyPaymentIntent(confirmedIntentId);
+
+          localStorage.setItem(
+            "techxpress_last_order",
+            JSON.stringify({
+              ...completedOrderData,
+              paymentMethod: t("orderConfirm.paidStatus"),
+              status: "Processing"
+            })
+          );
+          clearCart();
+          navigate(`/order-confirmation/${orderReference}`);
+          return;
+        } else {
+          const origin = window.location.origin;
+          const stripeSession = await orderService.createStripeCheckoutSession(
+            createdOrderId,
+            `${origin}/order-confirmation/${orderReference}?session_id={CHECKOUT_SESSION_ID}`,
+            `${origin}/checkout?payment=cancelled&order=${orderReference}`
+          );
+          window.location.href = stripeSession.url;
+          return;
+        }
       }
 
       clearCart();
@@ -508,16 +532,16 @@ export default function CheckoutPage() {
               <div className="space-y-3">
                 <label
                   className={`flex items-start gap-4 p-4 rounded-2xl border cursor-pointer transition-all ${
-                    paymentMethod === "CashOnDelivery"
+                    paymentGroup === "CashOnDelivery"
                       ? "border-indigo-600 bg-indigo-50/50 dark:bg-indigo-950/40 ring-2 ring-indigo-600/20"
                       : "border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800"
                   }`}
                 >
                   <input
                     type="radio"
-                    name="payment"
-                    checked={paymentMethod === "CashOnDelivery"}
-                    onChange={() => setPaymentMethod("CashOnDelivery")}
+                    name="paymentGroup"
+                    checked={paymentGroup === "CashOnDelivery"}
+                    onChange={() => setPaymentGroup("CashOnDelivery")}
                     className="mt-1 text-indigo-600 dark:text-indigo-400 focus:ring-indigo-500"
                   />
                   <div className="flex-1">
@@ -535,47 +559,101 @@ export default function CheckoutPage() {
                   </div>
                 </label>
 
-                <label
-                  className={`flex items-start gap-4 p-4 rounded-2xl border cursor-pointer transition-all ${
-                    paymentMethod === "InstaPay"
+                <div
+                  className={`rounded-2xl border transition-all ${
+                    paymentGroup === "Digital"
                       ? "border-indigo-600 bg-indigo-50/50 dark:bg-indigo-950/40 ring-2 ring-indigo-600/20"
                       : "border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800"
                   }`}
                 >
-                  <input
-                    type="radio"
-                    name="payment"
-                    checked={paymentMethod === "InstaPay"}
-                    onChange={() => setPaymentMethod("InstaPay")}
-                    className="mt-1 text-indigo-600 dark:text-indigo-400 focus:ring-indigo-500"
-                  />
-                  <div className="flex-1">
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <span className="font-bold text-sm text-slate-900 dark:text-white">
-                        {t("checkoutPage.instapayTitle")}
-                      </span>
-                      <span className="text-[10px] font-black uppercase text-cyan-700 bg-cyan-100 px-2 py-0.5 rounded">
-                        {t("checkoutPage.fastClearance")}
-                      </span>
+                  <label className="flex items-start gap-4 p-4 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="paymentGroup"
+                      checked={paymentGroup === "Digital"}
+                      onChange={() => setPaymentGroup("Digital")}
+                      className="mt-1 text-indigo-600 dark:text-indigo-400 focus:ring-indigo-500"
+                    />
+                    <div className="flex-1">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <span className="font-bold text-sm text-slate-900 dark:text-white">
+                          {t("checkoutPage.walletOrInstapayTitle")}
+                        </span>
+                        <span className="text-[10px] font-black uppercase text-cyan-700 bg-cyan-100 px-2 py-0.5 rounded">
+                          {t("checkoutPage.fastClearance")}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                        {t("checkoutPage.walletOrInstapayDesc")}
+                      </p>
                     </div>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-                      {t("checkoutPage.instapayDesc")}
-                    </p>
-                  </div>
-                </label>
+                  </label>
+
+                  {paymentGroup === "Digital" && (
+                    <div className="px-4 pb-4 pt-1 grid grid-cols-1 sm:grid-cols-2 gap-3 border-t border-indigo-200/60 dark:border-indigo-900/50 mt-1">
+                      <label
+                        className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-all ${
+                          digitalMethod === "InstaPay"
+                            ? "border-cyan-600 bg-white dark:bg-slate-900 ring-1 ring-cyan-500"
+                            : "border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/50"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="digitalMethod"
+                          checked={digitalMethod === "InstaPay"}
+                          onChange={() => setDigitalMethod("InstaPay")}
+                          className="mt-1 accent-cyan-600"
+                        />
+                        <div>
+                          <div className="font-bold text-xs text-slate-900 dark:text-white">
+                            {t("checkoutPage.instapayTitle")}
+                          </div>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                            {t("checkoutPage.instapayDesc")}
+                          </p>
+                        </div>
+                      </label>
+
+                      <label
+                        className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-all ${
+                          digitalMethod === "SmartWallet"
+                            ? "border-cyan-600 bg-white dark:bg-slate-900 ring-1 ring-cyan-500"
+                            : "border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/50"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="digitalMethod"
+                          checked={digitalMethod === "SmartWallet"}
+                          onChange={() => setDigitalMethod("SmartWallet")}
+                          className="mt-1 accent-cyan-600"
+                        />
+                        <div>
+                          <div className="font-bold text-xs text-slate-900 dark:text-white">
+                            {t("checkoutPage.smartWalletTitle")}
+                          </div>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                            {t("checkoutPage.smartWalletDesc")}
+                          </p>
+                        </div>
+                      </label>
+                    </div>
+                  )}
+                </div>
 
                 <label
                   className={`flex items-start gap-4 p-4 rounded-2xl border cursor-pointer transition-all ${
-                    paymentMethod === "Stripe"
+                    paymentGroup === "Stripe"
                       ? "border-indigo-600 bg-indigo-50/50 dark:bg-indigo-950/40 ring-2 ring-indigo-600/20"
                       : "border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800"
                   }`}
                 >
                   <input
                     type="radio"
-                    name="payment"
-                    checked={paymentMethod === "Stripe"}
-                    onChange={() => setPaymentMethod("Stripe")}
+                    name="paymentGroup"
+                    checked={paymentGroup === "Stripe"}
+                    onChange={() => setPaymentGroup("Stripe")}
                     className="mt-1 text-indigo-600 dark:text-indigo-400 focus:ring-indigo-500"
                   />
                   <div className="flex-1">
@@ -592,6 +670,14 @@ export default function CheckoutPage() {
                     </p>
                   </div>
                 </label>
+              </div>
+
+              <div className="mt-4">
+                <PaymentDetailsPanel
+                  effectivePaymentMethod={paymentMethod}
+                  amount={finalOrderTotal}
+                  onStripeHandle={setStripeHandle}
+                />
               </div>
 
               <div className="mt-6 pt-6 border-t border-slate-100 dark:border-slate-800/80 grid grid-cols-2 gap-4 text-xs text-slate-600 dark:text-slate-300">

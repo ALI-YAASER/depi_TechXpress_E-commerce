@@ -12,6 +12,16 @@ export interface StripeSessionResponse {
   url: string;
 }
 
+export interface StripeConfigResponse {
+  publishableKey: string;
+  isConfigured: boolean;
+}
+
+export interface CreatePaymentIntentResponse {
+  clientSecret: string;
+  paymentIntentId: string;
+  publishableKey: string;
+}
 export interface VerifyStripeSessionResponse {
   orderId: number;
   orderNumber: string;
@@ -92,6 +102,28 @@ export const orderService = {
     return res.data;
   },
 
+  async getStripeConfig(): Promise<StripeConfigResponse> {
+    try {
+      const res = await api.get<StripeConfigResponse>("/payments/stripe/config");
+      return res.data;
+    } catch {
+      return { publishableKey: "", isConfigured: false };
+    }
+  },
+
+  async createPaymentIntent(orderId: number): Promise<CreatePaymentIntentResponse> {
+    const res = await api.post<CreatePaymentIntentResponse>("/payments/stripe/create-payment-intent", {
+      orderId
+    });
+    return res.data;
+  },
+
+  async verifyPaymentIntent(paymentIntentId: string): Promise<VerifyStripeSessionResponse> {
+    const res = await api.post<VerifyStripeSessionResponse>("/payments/stripe/verify-payment-intent", {
+      paymentIntentId
+    });
+    return res.data;
+  },
   async verifyStripeSession(sessionId: string): Promise<VerifyStripeSessionResponse> {
     const res = await api.post<VerifyStripeSessionResponse>("/payments/stripe/verify-session", {
       sessionId

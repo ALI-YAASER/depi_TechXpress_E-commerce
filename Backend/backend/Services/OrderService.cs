@@ -85,6 +85,7 @@ public class OrderService
         {
             PaymentProviders.Stripe => "Order placed (awaiting Stripe payment)",
             PaymentProviders.InstaPay => "Order placed (InstaPay)",
+            PaymentProviders.SmartWallet => "Order placed (Smart Wallet)",
             _ => "Order placed (Cash on Delivery)"
         };
 

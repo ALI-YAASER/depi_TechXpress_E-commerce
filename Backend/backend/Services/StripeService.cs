@@ -28,6 +28,14 @@ public class StripeService
     }
 
     private string? GetSecretKey() => _config["Stripe:SecretKey"]?.Trim();
+    private string? GetPublishableKey() => _config["Stripe:PublishableKey"]?.Trim();
+
+    public StripeConfigResponse GetConfig()
+    {
+        var pk = GetPublishableKey() ?? "";
+        var sk = GetSecretKey() ?? "";
+        return new StripeConfigResponse(pk, !string.IsNullOrWhiteSpace(pk) && !string.IsNullOrWhiteSpace(sk));
+    }
 
     private StripeClient? CreateClient()
     {
@@ -174,6 +182,99 @@ public class StripeService
             new VerifyStripeSessionResponse(updated.Id, updated.OrderNumber, updated.PaymentStatus, updated.Status));
     }
 
+    public async Task<StripeActionResult<CreatePaymentIntentResponse>> CreatePaymentIntentAsync(
+        string userId, int orderId)
+    {
+        var client = CreateClient();
+        if (client is null)
+        {
+            return StripeActionResult<CreatePaymentIntentResponse>.Fail(
+                StatusCodes.Status503ServiceUnavailable,
+                "Stripe is not configured. Set Stripe:SecretKey (sk_test_...) and Stripe:PublishableKey (pk_test_...) in user-secrets.");
+        }
+
+        var order = await _db.Orders
+            .Include(o => o.Payments)
+            .FirstOrDefaultAsync(o => o.Id == orderId && o.UserId == userId);
+
+        if (order is null)
+            return StripeActionResult<CreatePaymentIntentResponse>.Fail(StatusCodes.Status404NotFound, "Order not found.");
+
+        if (order.Status == OrderStatuses.Cancelled)
+            return StripeActionResult<CreatePaymentIntentResponse>.Fail(StatusCodes.Status409Conflict, "Cannot pay for a cancelled order.");
+
+        if (order.PaymentStatus == PaymentStatuses.Paid)
+            return StripeActionResult<CreatePaymentIntentResponse>.Fail(StatusCodes.Status409Conflict, "Order is already paid.");
+
+        var payment = order.Payments.FirstOrDefault(p => p.Provider == PaymentProviders.Stripe);
+        if (payment is null)
+            return StripeActionResult<CreatePaymentIntentResponse>.Fail(StatusCodes.Status400BadRequest, "This order is not configured for Stripe payment.");
+
+        var currency = (_config["Stripe:Currency"] ?? "egp").Trim().ToLowerInvariant();
+        var options = new PaymentIntentCreateOptions
+        {
+            Amount = (long)Math.Round(order.TotalAmount * 100m, MidpointRounding.AwayFromZero),
+            Currency = currency,
+            AutomaticPaymentMethods = new PaymentIntentAutomaticPaymentMethodsOptions { Enabled = true },
+            Description = $"TechXpress Order #{order.OrderNumber}",
+            Metadata = new Dictionary<string, string>
+            {
+                ["orderId"] = order.Id.ToString(),
+                ["orderNumber"] = order.OrderNumber,
+                ["userId"] = userId
+            }
+        };
+
+        var intentService = new PaymentIntentService(client);
+        var intent = await intentService.CreateAsync(options);
+
+        payment.ProviderPaymentId = intent.Id;
+        await _db.SaveChangesAsync();
+
+        return StripeActionResult<CreatePaymentIntentResponse>.Ok(
+            new CreatePaymentIntentResponse(intent.ClientSecret, intent.Id, GetPublishableKey() ?? ""));
+    }
+
+    public async Task<StripeActionResult<VerifyStripeSessionResponse>> VerifyPaymentIntentAsync(
+        string userId, string paymentIntentId)
+    {
+        var client = CreateClient();
+        if (client is null)
+        {
+            return StripeActionResult<VerifyStripeSessionResponse>.Fail(
+                StatusCodes.Status503ServiceUnavailable,
+                "Stripe is not configured.");
+        }
+
+        var intentService = new PaymentIntentService(client);
+        PaymentIntent intent;
+        try
+        {
+            intent = await intentService.GetAsync(paymentIntentId.Trim());
+        }
+        catch (StripeException ex)
+        {
+            return StripeActionResult<VerifyStripeSessionResponse>.Fail(StatusCodes.Status400BadRequest, ex.Message);
+        }
+
+        if (!(intent.Metadata?.TryGetValue("orderId", out var metaId) == true && int.TryParse(metaId, out var orderId)))
+            return StripeActionResult<VerifyStripeSessionResponse>.Fail(StatusCodes.Status400BadRequest, "Order reference missing from PaymentIntent.");
+
+        var order = await _db.Orders.AsNoTracking()
+            .FirstOrDefaultAsync(o => o.Id == orderId && o.UserId == userId);
+        if (order is null)
+            return StripeActionResult<VerifyStripeSessionResponse>.Fail(StatusCodes.Status404NotFound, "Order not found.");
+
+        if (string.Equals(intent.Status, "succeeded", StringComparison.OrdinalIgnoreCase))
+        {
+            await MarkOrderPaidAsync(orderId, intent.Id);
+        }
+
+        var updated = await _db.Orders.AsNoTracking().FirstAsync(o => o.Id == orderId);
+        return StripeActionResult<VerifyStripeSessionResponse>.Ok(
+            new VerifyStripeSessionResponse(updated.Id, updated.OrderNumber, updated.PaymentStatus, updated.Status));
+    }
+
     public async Task<StripeActionResult<string>> HandleWebhookAsync(string payload, string? signatureHeader)
     {
         var webhookSecret = _config["Stripe:WebhookSecret"]?.Trim();
@@ -197,7 +298,13 @@ public class StripeService
             return StripeActionResult<string>.Fail(StatusCodes.Status400BadRequest, "Invalid Stripe webhook.");
         }
 
-        if (stripeEvent.Data.Object is Session session)
+        if (stripeEvent.Data.Object is PaymentIntent intent &&
+            stripeEvent.Type == EventTypes.PaymentIntentSucceeded)
+        {
+            if (intent.Metadata?.TryGetValue("orderId", out var metaId) == true && int.TryParse(metaId, out var intentOrderId))
+                await MarkOrderPaidAsync(intentOrderId, intent.Id);
+        }
+        else if (stripeEvent.Data.Object is Session session)
         {
             var orderId = ExtractOrderId(session);
             if (orderId.HasValue)

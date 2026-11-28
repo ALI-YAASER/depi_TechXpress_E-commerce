@@ -33,9 +33,9 @@ public static class PaymentStatuses
 
 public static class PaymentProviders
 {
-    public const string CashOnDelivery = "CashOnDelivery", InstaPay = "InstaPay", Stripe = "Stripe";
+    public const string CashOnDelivery = "CashOnDelivery", InstaPay = "InstaPay", SmartWallet = "SmartWallet", Stripe = "Stripe";
 
-    public static readonly string[] All = { CashOnDelivery, InstaPay, Stripe };
+    public static readonly string[] All = { CashOnDelivery, InstaPay, SmartWallet, Stripe };
 
     public static string? Normalize(string? value) =>
         All.FirstOrDefault(p => string.Equals(p, value?.Trim(), StringComparison.OrdinalIgnoreCase));

@@ -4,6 +4,7 @@ import { useShop } from "../../context/ShopContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { EGYPT_GOVERNORATES } from "../../types/cart";
 import { orderService } from "../../services/orderService";
+import PaymentDetailsPanel, { type StripePaymentHandle } from "./PaymentDetailsPanel";
 
 export default function CheckoutModal() {
   const {
@@ -26,9 +27,12 @@ export default function CheckoutModal() {
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [customerAddress, setCustomerAddress] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState("CashOnDelivery");
+  const [paymentGroup, setPaymentGroup] = useState<"CashOnDelivery" | "Digital" | "Stripe">("CashOnDelivery");
+  const [digitalMethod, setDigitalMethod] = useState<"InstaPay" | "SmartWallet">("InstaPay");
+  const effectivePaymentMethod = paymentGroup === "Digital" ? digitalMethod : paymentGroup;
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
+  const [stripeHandle, setStripeHandle] = useState<StripePaymentHandle | null>(null);
   const [completedOrder, setCompletedOrder] = useState<{
     orderRef: string;
     whatsappUrl: string;
@@ -50,6 +54,10 @@ export default function CheckoutModal() {
       errors.address = t("checkoutModal.errAddress");
     }
 
+    if (paymentGroup === "Stripe" && !isAuthenticated) {
+      errors.payment = t("checkoutPage.stripeLoginRequired");
+    }
+
     if (Object.keys(errors).length > 0) {
       setFormErrors(errors);
       return;
@@ -60,9 +68,10 @@ export default function CheckoutModal() {
 
     try {
       let activeRef = `TXP-${Date.now().toString().slice(-6)}`;
+      let createdOrderId: number | null = null;
 
       if (isAuthenticated) {
-        try {
+        if (effectivePaymentMethod === "Stripe") {
           await syncCartToBackend();
           const address = await orderService.createAddress({
             recipientName: customerName.trim(),
@@ -71,22 +80,90 @@ export default function CheckoutModal() {
             street: customerAddress.trim(),
             isDefault: true
           });
-
           const created = await orderService.createOrder({
             addressId: address.id,
-            paymentMethod: "CashOnDelivery"
+            paymentMethod: "Stripe"
           });
-          if (created && created.orderNumber) {
-            activeRef = created.orderNumber;
+          activeRef = created.orderNumber;
+          createdOrderId = created.id;
+        } else {
+          try {
+            await syncCartToBackend();
+            const address = await orderService.createAddress({
+              recipientName: customerName.trim(),
+              phoneNumber: customerPhone.trim(),
+              city: selectedGov.name,
+              street: customerAddress.trim(),
+              isDefault: true
+            });
+
+            const created = await orderService.createOrder({
+              addressId: address.id,
+              paymentMethod: effectivePaymentMethod
+            });
+            if (created && created.orderNumber) {
+              activeRef = created.orderNumber;
+              createdOrderId = created.id;
+            }
+          } catch (err) {
+            console.warn("Backend order creation error, using fallback reference:", err);
           }
-        } catch (err) {
-          console.warn("Backend order creation error, using fallback reference:", err);
         }
       }
 
+      if (effectivePaymentMethod === "Stripe" && createdOrderId) {
+        const completedOrderData = {
+          orderId: createdOrderId,
+          orderNumber: activeRef,
+          createdAt: new Date().toISOString(),
+          customerName: customerName.trim(),
+          phone: customerPhone.trim(),
+          governorate: selectedGov.name,
+          city: selectedGov.name,
+          street: customerAddress.trim(),
+          items: cart,
+          subtotal: cartSubtotal,
+          shippingFee: isFreeShipping ? 0 : shippingFee,
+          discountAmount: 0,
+          totalAmount: cartTotal,
+          paymentMethod: "Stripe (Card)",
+          status: "Pending Payment"
+        };
+        localStorage.setItem("techxpress_last_order", JSON.stringify(completedOrderData));
+
+        if (stripeHandle) {
+          const intent = await orderService.createPaymentIntent(createdOrderId);
+          const confirmedIntentId = await stripeHandle.confirmPayment(intent.clientSecret, customerName.trim());
+          await orderService.verifyPaymentIntent(confirmedIntentId);
+
+          const itemsList = cart.map((i) => `• ${i.name} (Qty: ${i.quantity})`).join("\n");
+          const msg = `Hello TechXpress,\nI have paid for Order *#${activeRef}* via Stripe:\nCustomer: ${customerName}\nPhone: ${customerPhone}\nCity: ${selectedGov.name}\nAddress: ${customerAddress}\n\n*Items:*\n${itemsList}\n\n*Total Paid:* ${cartTotal.toLocaleString()} EGP`;
+          const waUrl = `https://wa.me/201065712366?text=${encodeURIComponent(msg)}`;
+          setCompletedOrder({ orderRef: activeRef, whatsappUrl: waUrl });
+          clearCart();
+          return;
+        } else {
+          const origin = window.location.origin;
+          const stripeSession = await orderService.createStripeCheckoutSession(
+            createdOrderId,
+            `${origin}/order-confirmation/${activeRef}?session_id={CHECKOUT_SESSION_ID}`,
+            `${origin}/checkout?payment=cancelled&order=${activeRef}`
+          );
+          window.location.href = stripeSession.url;
+          return;
+        }
+      }
+
+      const paymentLabel =
+        effectivePaymentMethod === "CashOnDelivery"
+          ? "Cash on Delivery (after inspection)"
+          : effectivePaymentMethod === "InstaPay"
+            ? "InstaPay Egypt"
+            : "Smart Wallet";
+
       // WhatsApp tracking message
       const itemsList = cart.map((i) => `• ${i.name} (Qty: ${i.quantity})`).join("\n");
-      const msg = `Hello TechXpress,\nI have submitted Order *#${activeRef}*:\nCustomer: ${customerName}\nPhone: ${customerPhone}\nCity: ${selectedGov.name}\nAddress: ${customerAddress}\nPayment: ${paymentMethod === 'CashOnDelivery' ? 'Cash on Delivery (after inspection)' : 'Digital / InstaPay'}\n\n*Items:*\n${itemsList}\n\n*Total Amount:* ${cartTotal.toLocaleString()} EGP`;
+      const msg = `Hello TechXpress,\nI have submitted Order *#${activeRef}*:\nCustomer: ${customerName}\nPhone: ${customerPhone}\nCity: ${selectedGov.name}\nAddress: ${customerAddress}\nPayment: ${paymentLabel}\n\n*Items:*\n${itemsList}\n\n*Total Amount:* ${cartTotal.toLocaleString()} EGP`;
       const waUrl = `https://wa.me/201065712366?text=${encodeURIComponent(msg)}`;
 
       setCompletedOrder({
@@ -94,6 +171,8 @@ export default function CheckoutModal() {
         whatsappUrl: waUrl
       });
       clearCart();
+    } catch (err: any) {
+      setFormErrors({ payment: err?.response?.data?.message || err?.message || "Failed to process payment." });
     } finally {
       setSubmitting(false);
     }
@@ -253,41 +332,112 @@ export default function CheckoutModal() {
             </div>
 
             {/* Payment Method */}
-            <div className="pt-2">
-              <label className="text-xs font-bold text-slate-800 dark:text-slate-100 block mb-2">{t("checkoutModal.paymentMethod")}</label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <label className={`flex items-center gap-2.5 p-3 rounded-xl border cursor-pointer text-xs font-bold transition-all ${
-                  paymentMethod === "CashOnDelivery"
+            <div className="pt-2 space-y-2.5">
+              <label className="text-xs font-bold text-slate-800 dark:text-slate-100 block">{t("checkoutModal.paymentMethod")}</label>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {/* 1. Cash on Delivery */}
+                <label className={`flex items-center gap-2 p-3 rounded-xl border cursor-pointer text-xs font-bold transition-all ${
+                  paymentGroup === "CashOnDelivery"
                     ? "border-indigo-600 bg-indigo-50/60 dark:bg-indigo-950/50 text-slate-900 dark:text-white ring-1 ring-indigo-500"
                     : "border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300"
                 }`}>
                   <input
                     type="radio"
-                    name="payment"
+                    name="paymentGroup"
                     value="CashOnDelivery"
-                    checked={paymentMethod === "CashOnDelivery"}
-                    onChange={() => setPaymentMethod("CashOnDelivery")}
-                    className="accent-indigo-600"
+                    checked={paymentGroup === "CashOnDelivery"}
+                    onChange={() => setPaymentGroup("CashOnDelivery")}
+                    className="accent-indigo-600 shrink-0"
                   />
                   <span>{t("checkoutModal.codOption")}</span>
                 </label>
 
-                <label className={`flex items-center gap-2.5 p-3 rounded-xl border cursor-pointer text-xs font-bold transition-all ${
-                  paymentMethod === "InstaPay"
+                {/* 2. E-Wallet or InstaPay */}
+                <label className={`flex items-center gap-2 p-3 rounded-xl border cursor-pointer text-xs font-bold transition-all ${
+                  paymentGroup === "Digital"
                     ? "border-indigo-600 bg-indigo-50/60 dark:bg-indigo-950/50 text-slate-900 dark:text-white ring-1 ring-indigo-500"
                     : "border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300"
                 }`}>
                   <input
                     type="radio"
-                    name="payment"
-                    value="InstaPay"
-                    checked={paymentMethod === "InstaPay"}
-                    onChange={() => setPaymentMethod("InstaPay")}
-                    className="accent-indigo-600"
+                    name="paymentGroup"
+                    value="Digital"
+                    checked={paymentGroup === "Digital"}
+                    onChange={() => setPaymentGroup("Digital")}
+                    className="accent-indigo-600 shrink-0"
                   />
-                  <span>{t("checkoutModal.instapayOption")}</span>
+                  <span>{t("checkoutModal.walletOrInstapayOption")}</span>
+                </label>
+
+                {/* 3. Stripe */}
+                <label className={`flex items-center gap-2 p-3 rounded-xl border cursor-pointer text-xs font-bold transition-all ${
+                  paymentGroup === "Stripe"
+                    ? "border-indigo-600 bg-indigo-50/60 dark:bg-indigo-950/50 text-slate-900 dark:text-white ring-1 ring-indigo-500"
+                    : "border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300"
+                }`}>
+                  <input
+                    type="radio"
+                    name="paymentGroup"
+                    value="Stripe"
+                    checked={paymentGroup === "Stripe"}
+                    onChange={() => setPaymentGroup("Stripe")}
+                    className="accent-indigo-600 shrink-0"
+                  />
+                  <span>{t("checkoutModal.stripeOption")}</span>
                 </label>
               </div>
+
+              {/* Sub-options when E-Wallet or InstaPay is selected */}
+              {paymentGroup === "Digital" && (
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-indigo-200 dark:border-indigo-900/60 space-y-2">
+                  <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">
+                    {t("checkoutModal.chooseSubMethod")}
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <label className={`flex items-center gap-2 p-2.5 rounded-lg border cursor-pointer text-xs font-bold transition-all ${
+                      digitalMethod === "InstaPay"
+                        ? "border-cyan-600 bg-cyan-50/70 dark:bg-cyan-950/40 text-slate-900 dark:text-white"
+                        : "border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300"
+                    }`}>
+                      <input
+                        type="radio"
+                        name="digitalMethod"
+                        value="InstaPay"
+                        checked={digitalMethod === "InstaPay"}
+                        onChange={() => setDigitalMethod("InstaPay")}
+                        className="accent-cyan-600 shrink-0"
+                      />
+                      <span>{t("checkoutModal.instapayOnly")}</span>
+                    </label>
+
+                    <label className={`flex items-center gap-2 p-2.5 rounded-lg border cursor-pointer text-xs font-bold transition-all ${
+                      digitalMethod === "SmartWallet"
+                        ? "border-cyan-600 bg-cyan-50/70 dark:bg-cyan-950/40 text-slate-900 dark:text-white"
+                        : "border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300"
+                    }`}>
+                      <input
+                        type="radio"
+                        name="digitalMethod"
+                        value="SmartWallet"
+                        checked={digitalMethod === "SmartWallet"}
+                        onChange={() => setDigitalMethod("SmartWallet")}
+                        className="accent-cyan-600 shrink-0"
+                      />
+                      <span>{t("checkoutModal.smartWalletOnly")}</span>
+                    </label>
+                  </div>
+                </div>
+              )}
+
+              <PaymentDetailsPanel
+                effectivePaymentMethod={effectivePaymentMethod}
+                amount={cartTotal}
+                onStripeHandle={setStripeHandle}
+              />
+
+              {formErrors.payment && (
+                <span className="text-[11px] font-semibold text-rose-500 block">{formErrors.payment}</span>
+              )}
             </div>
 
             {/* Order Totals Card */}
