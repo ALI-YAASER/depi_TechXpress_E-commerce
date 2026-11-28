@@ -186,8 +186,18 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    refreshProducts();
-    refreshUser();
+    let active = true;
+    void (async () => {
+      await Promise.resolve();
+      if (active) {
+        void refreshProducts();
+        void refreshUser();
+      }
+    })();
+    return () => {
+      active = false;
+    };
+
   }, [refreshProducts, refreshUser]);
 
   // Sync state to localStorage
