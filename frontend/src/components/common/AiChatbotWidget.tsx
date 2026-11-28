@@ -110,10 +110,10 @@ export default function AiChatbotWidget() {
                 <Bot className="w-4 h-4" />
               </div>
               <div>
-                <div className="text-xs font-extrabold">
+                <div className="text-sm font-extrabold">
                   {isAr ? "مساعد TechXpress الذكي" : "TechXpress AI Advisor"}
                 </div>
-                <div className="text-[10px] text-indigo-100">Gemini AI</div>
+                <div className="text-xs text-indigo-100">Gemini AI</div>
               </div>
             </div>
             <div className="flex items-center gap-1">
@@ -152,7 +152,7 @@ export default function AiChatbotWidget() {
                 className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}
               >
                 <div
-                  className={`max-w-[85%] px-3.5 py-2.5 rounded-2xl text-xs leading-relaxed ${
+                  className={`max-w-[85%] px-3.5 py-2.5 rounded-2xl text-sm leading-relaxed ${
                     m.role === "user"
                       ? "bg-indigo-600 text-white rounded-br-sm"
                       : "bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 rounded-bl-sm"
@@ -235,7 +235,7 @@ export default function AiChatbotWidget() {
                   key={qr}
                   type="button"
                   onClick={() => handleSend(qr)}
-                  className="px-2.5 py-1 rounded-full text-[10px] font-semibold bg-white dark:bg-slate-800 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 cursor-pointer"
+                  className="px-3 py-1.5 rounded-full text-xs font-semibold bg-white dark:bg-slate-800 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 cursor-pointer"
                 >
                   {qr}
                 </button>
@@ -257,7 +257,7 @@ export default function AiChatbotWidget() {
               onChange={(e) => setInput(e.target.value)}
               placeholder={isAr ? "اكتب سؤالك..." : "Ask anything..."}
               disabled={isLoading}
-              className="flex-1 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="flex-1 px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
             <button
               type="submit"
