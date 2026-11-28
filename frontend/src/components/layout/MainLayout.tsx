@@ -8,6 +8,7 @@ import WishlistDrawer from "../common/WishlistDrawer";
 import QuickViewModal from "../common/QuickViewModal";
 import SearchModal from "../common/SearchModal";
 import CheckoutModal from "../common/CheckoutModal";
+import AiChatbotWidget from "../common/AiChatbotWidget";
 
 export default function MainLayout() {
   return (
@@ -28,6 +29,7 @@ export default function MainLayout() {
       <QuickViewModal />
       <SearchModal />
       <CheckoutModal />
+      <AiChatbotWidget />
 
       <ScrollRestoration />
     </div>

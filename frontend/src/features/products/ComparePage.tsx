@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
 import {
   Scale,
@@ -9,10 +9,18 @@ import {
   ShieldCheck,
   CheckCircle2,
   AlertCircle,
-  MessageSquare
+  MessageSquare,
+  Sparkles,
+  Trophy,
+  Send,
+  Loader2,
+  ThumbsUp,
+  ThumbsDown
 } from "lucide-react";
 import { useShop } from "../../context/ShopContext";
 import { useLanguage } from "../../context/LanguageContext";
+import { aiService } from "../../services/aiService";
+import type { AiCompareResponse } from "../../types/ai";
 
 export default function ComparePage() {
   const {
@@ -25,13 +33,47 @@ export default function ComparePage() {
     sendDirectWhatsApp
   } = useShop();
 
-  const { t, isRTL } = useLanguage();
+  const { t, isRTL, language } = useLanguage();
+  const isAr = language === "ar";
   const [highlightDiffs, setHighlightDiffs] = useState(false);
+  const [aiAnalysis, setAiAnalysis] = useState<AiCompareResponse | null>(null);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [userFocus, setUserFocus] = useState("");
 
   // Get compared products
   const comparedProducts = useMemo(() => {
     return products.filter((p) => compareList.includes(p.id));
   }, [products, compareList]);
+
+  const runAiCompare = useCallback(
+    async (focus?: string) => {
+      if (comparedProducts.length < 2) {
+        setAiAnalysis(null);
+        return;
+      }
+      setIsAnalyzing(true);
+      try {
+        const res = await aiService.compare(
+          comparedProducts.map((p) => p.id),
+          language,
+          focus,
+          comparedProducts
+        );
+        setAiAnalysis(res);
+      } finally {
+        setIsAnalyzing(false);
+      }
+    },
+    [comparedProducts, language]
+  );
+
+  useEffect(() => {
+    if (comparedProducts.length >= 2) {
+      runAiCompare();
+    } else {
+      setAiAnalysis(null);
+    }
+  }, [comparedProducts, runAiCompare]);
 
   // Quick preset matchup loader
   const loadMatchup = (ids: number[]) => {
@@ -240,7 +282,153 @@ export default function ComparePage() {
           </div>
         ) : (
           /* Active Comparison Table */
-          <div className="py-8">
+          <div className="py-8 space-y-8">
+            {/* Gemini AI Smart Comparison Panel */}
+            {comparedProducts.length >= 2 && (
+              <div className="rounded-3xl border border-indigo-200 dark:border-indigo-900/60 bg-gradient-to-br from-indigo-50/80 via-white to-violet-50/60 dark:from-slate-900 dark:via-slate-900 dark:to-indigo-950/30 p-5 sm:p-7 shadow-sm">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
+                      <Sparkles className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
+                        {isAr ? "تحليل ومقارنة Gemini AI الذكية" : "Gemini AI Smart Comparison"}
+                      </h2>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {isAr
+                          ? "ملخص ذكي للفروقات وترشيح الجهاز الأنسب بناءً على المواصفات والأسعار"
+                          : "Intelligent spec breakdown and personalized winner verdict"}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Ask AI about compared devices */}
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      runAiCompare(userFocus);
+                    }}
+                    className="flex items-center gap-2 w-full sm:w-auto sm:min-w-[300px]"
+                  >
+                    <input
+                      type="text"
+                      value={userFocus}
+                      onChange={(e) => setUserFocus(e.target.value)}
+                      placeholder={
+                        isAr ? "اسأل AI (مثلاً: أيهما أفضل للبرمجة؟)" : "Ask AI (e.g. Best for coding?)"
+                      }
+                      disabled={isAnalyzing}
+                      className="flex-1 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                    <button
+                      type="submit"
+                      disabled={isAnalyzing}
+                      className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      {isAnalyzing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+                      <span>{isAr ? "حلّل" : "Analyze"}</span>
+                    </button>
+                  </form>
+                </div>
+
+                {isAnalyzing && !aiAnalysis ? (
+                  <div className="flex items-center gap-2.5 text-xs sm:text-sm text-indigo-600 dark:text-indigo-400 py-4">
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>{isAr ? "جاري مقارنة المواصفات بالذكاء الاصطناعي..." : "Comparing hardware specs with Gemini AI..."}</span>
+                  </div>
+                ) : aiAnalysis ? (
+                  <div className="space-y-5">
+                    {/* Summary + Winner */}
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                      <div className="lg:col-span-7 bg-white dark:bg-slate-800/80 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-700/70">
+                        <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed font-medium">
+                          {aiAnalysis.summary}
+                        </p>
+                        {aiAnalysis.answerToUserFocus && (
+                          <div className="mt-3 p-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-100 dark:border-indigo-800/60 text-xs text-indigo-900 dark:text-indigo-200">
+                            <span className="font-bold">{isAr ? "إجابة سؤالك: " : "Answer: "}</span>
+                            {aiAnalysis.answerToUserFocus}
+                          </div>
+                        )}
+                      </div>
+
+                      {aiAnalysis.winnerProductId && (
+                        <div className="lg:col-span-5 bg-gradient-to-br from-emerald-500 to-teal-600 text-white rounded-2xl p-4 flex flex-col justify-between shadow-sm">
+                          <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-emerald-100">
+                            <Trophy className="w-4 h-4" />
+                            <span>{isAr ? "الأفضل إجمالاً" : "Overall AI Pick"}</span>
+                          </div>
+                          <div className="my-1.5 text-base font-black">
+                            {comparedProducts.find((p) => p.id === aiAnalysis.winnerProductId)?.name}
+                          </div>
+                          <p className="text-xs text-emerald-50 leading-relaxed">
+                            {aiAnalysis.winnerReason}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Key Differences */}
+                    {aiAnalysis.keyDifferences.length > 0 && (
+                      <div className="flex flex-wrap gap-2">
+                        {aiAnalysis.keyDifferences.map((diff, i) => (
+                          <span
+                            key={i}
+                            className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200"
+                          >
+                            • {diff}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Per-Device Verdicts */}
+                    {aiAnalysis.deviceVerdicts.length > 0 && (
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {aiAnalysis.deviceVerdicts.map((v) => {
+                          const prod = comparedProducts.find((p) => p.id === v.productId);
+                          if (!prod) return null;
+                          return (
+                            <div
+                              key={v.productId}
+                              className="bg-white dark:bg-slate-800/80 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-700/70 space-y-2.5"
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <h3 className="text-xs font-extrabold text-slate-900 dark:text-white line-clamp-1">
+                                  {prod.name}
+                                </h3>
+                                <span className="px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 text-[11px] font-black shrink-0">
+                                  {v.score}/100
+                                </span>
+                              </div>
+                              <div className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400">
+                                {v.bestFor}
+                              </div>
+                              <div className="space-y-1 text-[11px]">
+                                {v.pros.slice(0, 3).map((pro, idx) => (
+                                  <div key={idx} className="flex items-start gap-1.5 text-emerald-700 dark:text-emerald-400">
+                                    <ThumbsUp className="w-3 h-3 shrink-0 mt-0.5" />
+                                    <span>{pro}</span>
+                                  </div>
+                                ))}
+                                {v.cons.slice(0, 2).map((con, idx) => (
+                                  <div key={idx} className="flex items-start gap-1.5 text-amber-700 dark:text-amber-400">
+                                    <ThumbsDown className="w-3 h-3 shrink-0 mt-0.5" />
+                                    <span>{con}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                ) : null}
+              </div>
+            )}
+
             <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm">
               <table className="w-full text-start border-collapse min-w-[700px]">
                 <thead>

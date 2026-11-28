@@ -1,10 +1,12 @@
-import { MessageSquare, Cpu, CheckCircle2 } from "lucide-react";
+import { MessageSquare, Cpu, CheckCircle2, Sparkles } from "lucide-react";
+import { Link } from "react-router-dom";
 import { useShop } from "../../context/ShopContext";
 import { useLanguage } from "../../context/LanguageContext";
 
 export default function TechConciergeSection() {
   const { sendDirectWhatsApp } = useShop();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const isAr = language === "ar";
 
   return (
     <section className="py-14 sm:py-20 bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 text-white relative overflow-hidden" id="tech-concierge">
@@ -45,17 +47,24 @@ export default function TechConciergeSection() {
             </div>
           </div>
 
-          {/* Right Action Button */}
-          <div className="lg:col-span-4 flex flex-col items-start lg:items-end justify-center">
+          {/* Right Action Buttons */}
+          <div className="lg:col-span-4 flex flex-col items-start lg:items-end justify-center gap-3">
+            <Link
+              to="/recommendations"
+              className="inline-flex items-center justify-center gap-3 px-8 py-4 rounded-2xl bg-gradient-to-r from-indigo-500 to-cyan-500 hover:from-indigo-400 hover:to-cyan-400 text-white font-extrabold text-sm sm:text-base shadow-xl shadow-indigo-500/25 hover:scale-105 active:scale-95 transition-all"
+            >
+              <Sparkles className="w-5 h-5" />
+              <span>{isAr ? "تحدث مع مستشار Gemini AI" : "Chat with Gemini AI Advisor"}</span>
+            </Link>
             <button
               type="button"
               onClick={() => sendDirectWhatsApp(null)}
-              className="inline-flex items-center justify-center gap-3 px-8 py-4 rounded-2xl bg-[#25D366] hover:bg-[#20ba59] text-white font-extrabold text-sm sm:text-base shadow-xl shadow-green-500/20 hover:scale-105 active:scale-95 transition-all cursor-pointer"
+              className="inline-flex items-center justify-center gap-3 px-6 py-3 rounded-2xl bg-[#25D366]/90 hover:bg-[#20ba59] text-white font-bold text-xs sm:text-sm shadow-lg shadow-green-500/15 transition-all cursor-pointer"
             >
-              <MessageSquare className="w-5 h-5 fill-current" />
+              <MessageSquare className="w-4 h-4 fill-current" />
               <span>{t("concierge.cta")}</span>
             </button>
-            <span className="text-[11px] text-slate-400 mt-2">
+            <span className="text-[11px] text-slate-400 mt-1">
               {t("concierge.hours")}
             </span>
           </div>
