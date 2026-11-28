@@ -449,6 +449,11 @@ export const ar: Record<TranslationKey, string> = {
   "checkoutPage.instapayTitle": "إنستا باي / تحويل بنكي فوري",
   "checkoutPage.fastClearance": "تأكيد سريع",
   "checkoutPage.instapayDesc": "حول مباشرة عبر شبكة إنستا باي التابعة للبنك المركزي المصري. يتم تجهيز الطلب فوراً.",
+  "checkoutPage.stripeTitle": "بطاقة بنكية (فيزا / ماستركارد — Stripe)",
+  "checkoutPage.stripeBadge": "وضع التجربة المجاني",
+  "checkoutPage.stripeDesc": "ادفع بأمان عبر صفحة Stripe Checkout (يدعم كروت التجربة الوهمية مثل 4242 4242 4242 4242).",
+  "checkoutPage.stripeLoginRequired": "يرجى تسجيل الدخول أولاً للدفع عبر Stripe، أو اختر الدفع عند الاستلام / إنستا باي.",
+  "checkoutPage.stripeCancelled": "تم إلغاء الدفع عبر Stripe. سلتك ما زالت محفوظة—يمكنك المحاولة مرة أخرى أو اختيار وسيلة دفع أخرى.",
   "checkoutPage.freeReplacement": "استبدال مجاني خلال 14 يوماً",
   "checkoutPage.summaryDevices": "ملخص الطلب ({count} {label})",
   "checkoutPage.device": "جهاز",
@@ -465,6 +470,8 @@ export const ar: Record<TranslationKey, string> = {
 
   // Order Confirmation Page
   "orderConfirm.badge": "تم تأكيد وتسجيل الطلب",
+  "orderConfirm.verifyingPayment": "جاري التحقق من عملية الدفع عبر Stripe...",
+  "orderConfirm.paidStatus": "تم الدفع عبر Stripe",
   "orderConfirm.thankYou": "شكراً لطلبك، {name}!",
   "orderConfirm.desc": "تم تسجيل طلبك في نظام TechXpress. يقوم مهندسونا بتجهيز شحنتك لفحص الختم الرسمي.",
   "orderConfirm.trackingNumber": "رقم التتبع:",

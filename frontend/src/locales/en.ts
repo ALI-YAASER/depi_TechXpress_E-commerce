@@ -447,6 +447,11 @@ export const en = {
   "checkoutPage.instapayTitle": "InstaPay / Instant Bank Transfer",
   "checkoutPage.fastClearance": "Fast Clearance",
   "checkoutPage.instapayDesc": "Transfer directly via Central Bank of Egypt InstaPay network to our official corporate account. Order is released immediately.",
+  "checkoutPage.stripeTitle": "Credit / Debit Card (Stripe)",
+  "checkoutPage.stripeBadge": "Test Mode / Free Sandbox",
+  "checkoutPage.stripeDesc": "Pay securely via Stripe Checkout (supports free test cards like 4242 4242 4242 4242).",
+  "checkoutPage.stripeLoginRequired": "Please sign in to pay online with Stripe, or choose Cash on Delivery / InstaPay.",
+  "checkoutPage.stripeCancelled": "Stripe payment was cancelled. Your cart is still saved—you can try again or choose another payment method.",
   "checkoutPage.freeReplacement": "14-Day Free Replacement",
   "checkoutPage.summaryDevices": "Order Summary ({count} {label})",
   "checkoutPage.device": "device",
@@ -463,6 +468,8 @@ export const en = {
 
   // Order Confirmation Page
   "orderConfirm.badge": "Order Confirmed & Logged",
+  "orderConfirm.verifyingPayment": "Verifying your Stripe payment...",
+  "orderConfirm.paidStatus": "Paid via Stripe",
   "orderConfirm.thankYou": "Thank You for Your Order, {name}!",
   "orderConfirm.desc": "Your high-performance hardware order has been registered in the TechXpress system. Our engineers are preparing your package for official seal inspection.",
   "orderConfirm.trackingNumber": "Tracking Number:",

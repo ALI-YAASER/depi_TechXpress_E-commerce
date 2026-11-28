@@ -7,6 +7,18 @@ import type {
 } from "../types/order";
 import type { PagedResult } from "../types/product";
 
+export interface StripeSessionResponse {
+  sessionId: string;
+  url: string;
+}
+
+export interface VerifyStripeSessionResponse {
+  orderId: number;
+  orderNumber: string;
+  paymentStatus: string;
+  orderStatus: string;
+}
+
 export interface CreateOrderPayload {
   addressId: number;
   paymentMethod: string;
@@ -63,6 +75,27 @@ export const orderService = {
 
   async cancelOrder(id: number, note?: string): Promise<OrderDetailDto> {
     const res = await api.post<OrderDetailDto>(`/orders/${id}/cancel`, { note });
+    return res.data;
+  },
+
+  // Stripe Payments
+  async createStripeCheckoutSession(
+    orderId: number,
+    successUrl?: string,
+    cancelUrl?: string
+  ): Promise<StripeSessionResponse> {
+    const res = await api.post<StripeSessionResponse>("/payments/stripe/create-checkout-session", {
+      orderId,
+      successUrl,
+      cancelUrl
+    });
+    return res.data;
+  },
+
+  async verifyStripeSession(sessionId: string): Promise<VerifyStripeSessionResponse> {
+    const res = await api.post<VerifyStripeSessionResponse>("/payments/stripe/verify-session", {
+      sessionId
+    });
     return res.data;
   }
 };

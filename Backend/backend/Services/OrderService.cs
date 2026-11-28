@@ -28,8 +28,9 @@ public class OrderService
 
     public async Task<OrderResult> CreateAsync(string userId, CreateOrderRequest req)
     {
-        if (!string.Equals(req.PaymentMethod?.Trim(), PaymentProviders.CashOnDelivery, StringComparison.OrdinalIgnoreCase))
-            return OrderResult.Fail(StatusCodes.Status400BadRequest, "Only Cash on Delivery is available right now.");
+        var provider = PaymentProviders.Normalize(req.PaymentMethod);
+        if (provider is null)
+            return OrderResult.Fail(StatusCodes.Status400BadRequest, $"Unsupported payment method. Supported: {string.Join(", ", PaymentProviders.All)}.");
 
         // العنوان لازم يخص المستخدم نفسه.
         if (!await _db.Addresses.AsNoTracking().AnyAsync(a => a.Id == req.AddressId && a.UserId == userId))
@@ -78,12 +79,21 @@ public class OrderService
         var total = subtotal + shipping;
         var created = now!.Value;
 
+        var isStripe = provider == PaymentProviders.Stripe;
+        var initialStatus = isStripe ? OrderStatuses.Pending : OrderStatuses.Processing;
+        var initialNote = provider switch
+        {
+            PaymentProviders.Stripe => "Order placed (awaiting Stripe payment)",
+            PaymentProviders.InstaPay => "Order placed (InstaPay)",
+            _ => "Order placed (Cash on Delivery)"
+        };
+
         var order = new Order
         {
             OrderNumber = await NewOrderNumberAsync(),
             UserId = userId,
             AddressId = req.AddressId,
-            Status = OrderStatuses.Processing,   // COD: الطلب بيتأكد على طول
+            Status = initialStatus,
             PaymentStatus = PaymentStatuses.Pending,
             Subtotal = subtotal,
             ShippingCost = shipping,
@@ -106,7 +116,7 @@ public class OrderService
         }
         order.Payments.Add(new Payment
         {
-            Provider = PaymentProviders.CashOnDelivery,
+            Provider = provider,
             Amount = total,
             Currency = "EGP",
             Status = PaymentStatuses.Pending,
@@ -115,10 +125,10 @@ public class OrderService
         order.OrderStatusHistories.Add(new OrderStatusHistory
         {
             OldStatus = null,
-            NewStatus = OrderStatuses.Processing,
+            NewStatus = initialStatus,
             ChangedAt = created,
             ChangedByUserId = userId,
-            Note = "Order placed (Cash on Delivery)"
+            Note = initialNote
         });
 
         _db.Orders.Add(order);

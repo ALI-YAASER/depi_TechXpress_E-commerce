@@ -62,6 +62,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 builder.Services.AddAuthorization();
 builder.Services.AddScoped<CartService>();
 builder.Services.AddScoped<OrderService>();
+builder.Services.AddScoped<StripeService>();
 builder.Services.AddScoped<DashboardService>();
 builder.Services.AddHttpClient("GeminiClient", client =>
 {

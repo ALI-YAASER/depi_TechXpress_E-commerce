@@ -1,5 +1,5 @@
 import { useState, useEffect, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ShieldCheck,
   CheckCircle2,
@@ -17,6 +17,7 @@ import type { AddressDto } from "../../types/order";
 
 export default function CheckoutPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const {
     cart,
     cartSubtotal,
@@ -47,7 +48,7 @@ export default function CheckoutPage() {
   const [selectedAddressId, setSelectedAddressId] = useState<number | null>(null);
   const [useCustomAddress, setUseCustomAddress] = useState(false);
 
-  const [paymentMethod, setPaymentMethod] = useState<"CashOnDelivery" | "InstaPay">("CashOnDelivery");
+  const [paymentMethod, setPaymentMethod] = useState<"CashOnDelivery" | "InstaPay" | "Stripe">("CashOnDelivery");
 
   const [promoCode, setPromoCode] = useState("");
   const [discountAmount, setDiscountAmount] = useState(0);
@@ -56,6 +57,12 @@ export default function CheckoutPage() {
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
+
+  useEffect(() => {
+    if (searchParams.get("payment") === "cancelled") {
+      setFormError(t("checkoutPage.stripeCancelled"));
+    }
+  }, [searchParams, t]);
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -119,6 +126,11 @@ export default function CheckoutPage() {
       return;
     }
 
+    if (paymentMethod === "Stripe" && !isAuthenticated) {
+      setFormError(t("checkoutPage.stripeLoginRequired"));
+      return;
+    }
+
     if (useCustomAddress || !selectedAddressId) {
       if (!street.trim() || !city.trim()) {
         setFormError(t("checkoutModal.errAddress"));
@@ -150,22 +162,43 @@ export default function CheckoutPage() {
 
       let orderReference = `TXP-2026-${Math.floor(100000 + Math.random() * 900000)}`;
 
+      let createdOrderId: number | null = null;
+
       if (isAuthenticated && resolvedAddressId) {
-        try {
+        if (paymentMethod === "Stripe") {
           await syncCartToBackend();
           const createdOrder = await orderService.createOrder({
             addressId: resolvedAddressId,
-            paymentMethod: "CashOnDelivery"
+            paymentMethod: "Stripe"
           });
-          if (createdOrder && createdOrder.orderNumber) {
-            orderReference = createdOrder.orderNumber;
+          orderReference = createdOrder.orderNumber;
+          createdOrderId = createdOrder.id;
+        } else {
+          try {
+            await syncCartToBackend();
+            const createdOrder = await orderService.createOrder({
+              addressId: resolvedAddressId,
+              paymentMethod
+            });
+            if (createdOrder && createdOrder.orderNumber) {
+              orderReference = createdOrder.orderNumber;
+              createdOrderId = createdOrder.id;
+            }
+          } catch (orderErr) {
+            console.warn("Backend order creation error, using reference fallback:", orderErr);
           }
-        } catch (orderErr) {
-          console.warn("Backend order creation error, using reference fallback:", orderErr);
         }
       }
 
+      const paymentMethodLabel =
+        paymentMethod === "CashOnDelivery"
+          ? "Cash on Delivery"
+          : paymentMethod === "InstaPay"
+            ? "InstaPay Egypt"
+            : "Stripe (Card)";
+
       const completedOrderData = {
+        orderId: createdOrderId,
         orderNumber: orderReference,
         createdAt: new Date().toISOString(),
         customerName: fullName,
@@ -180,11 +213,23 @@ export default function CheckoutPage() {
         shippingFee: isFreeShipping ? 0 : shippingFee,
         discountAmount,
         totalAmount: finalOrderTotal,
-        paymentMethod: paymentMethod === "CashOnDelivery" ? "Cash on Delivery" : "InstaPay Egypt",
-        status: "Pending Inspection"
+        paymentMethod: paymentMethodLabel,
+        status: paymentMethod === "Stripe" ? "Pending Payment" : "Pending Inspection"
       };
 
       localStorage.setItem("techxpress_last_order", JSON.stringify(completedOrderData));
+
+      if (paymentMethod === "Stripe" && createdOrderId) {
+        const origin = window.location.origin;
+        const stripeSession = await orderService.createStripeCheckoutSession(
+          createdOrderId,
+          `${origin}/order-confirmation/${orderReference}?session_id={CHECKOUT_SESSION_ID}`,
+          `${origin}/checkout?payment=cancelled&order=${orderReference}`
+        );
+        window.location.href = stripeSession.url;
+        return;
+      }
+
       clearCart();
       navigate(`/order-confirmation/${orderReference}`);
     } catch (err: any) {
@@ -515,6 +560,35 @@ export default function CheckoutPage() {
                     </div>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
                       {t("checkoutPage.instapayDesc")}
+                    </p>
+                  </div>
+                </label>
+
+                <label
+                  className={`flex items-start gap-4 p-4 rounded-2xl border cursor-pointer transition-all ${
+                    paymentMethod === "Stripe"
+                      ? "border-indigo-600 bg-indigo-50/50 dark:bg-indigo-950/40 ring-2 ring-indigo-600/20"
+                      : "border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="payment"
+                    checked={paymentMethod === "Stripe"}
+                    onChange={() => setPaymentMethod("Stripe")}
+                    className="mt-1 text-indigo-600 dark:text-indigo-400 focus:ring-indigo-500"
+                  />
+                  <div className="flex-1">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="font-bold text-sm text-slate-900 dark:text-white">
+                        {t("checkoutPage.stripeTitle")}
+                      </span>
+                      <span className="text-[10px] font-black uppercase text-indigo-700 bg-indigo-100 px-2 py-0.5 rounded">
+                        {t("checkoutPage.stripeBadge")}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                      {t("checkoutPage.stripeDesc")}
                     </p>
                   </div>
                 </label>

@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useParams, Link, useSearchParams } from "react-router-dom";
 import {
   CheckCircle2,
   Truck,
@@ -9,11 +9,16 @@ import {
   ShoppingBag
 } from "lucide-react";
 import { useLanguage } from "../../context/LanguageContext";
+import { useShop } from "../../context/ShopContext";
+import { orderService } from "../../services/orderService";
 
 export default function OrderConfirmationPage() {
   const { id } = useParams<{ id: string }>();
+  const [searchParams] = useSearchParams();
   const { t } = useLanguage();
+  const { clearCart } = useShop();
   const [orderData, setOrderData] = useState<any>(null);
+  const [isVerifyingStripe, setIsVerifyingStripe] = useState(false);
 
   useEffect(() => {
     try {
@@ -25,6 +30,42 @@ export default function OrderConfirmationPage() {
       // Fallback
     }
   }, [id]);
+
+  useEffect(() => {
+    const sessionId = searchParams.get("session_id");
+    if (!sessionId) return;
+
+    let cancelled = false;
+    setIsVerifyingStripe(true);
+    orderService
+      .verifyStripeSession(sessionId)
+      .then((res) => {
+        if (cancelled) return;
+        if (res.paymentStatus === "Paid") {
+          clearCart();
+          setOrderData((prev: any) => {
+            const next = {
+              ...(prev || {}),
+              orderNumber: res.orderNumber || prev?.orderNumber,
+              paymentMethod: t("orderConfirm.paidStatus"),
+              status: res.orderStatus
+            };
+            localStorage.setItem("techxpress_last_order", JSON.stringify(next));
+            return next;
+          });
+        }
+      })
+      .catch((err) => {
+        console.warn("Stripe session verification error:", err);
+      })
+      .finally(() => {
+        if (!cancelled) setIsVerifyingStripe(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [searchParams, clearCart, t]);
 
   const orderNumber = id || orderData?.orderNumber || `TXP-2026-892147`;
   const customerName = orderData?.customerName || "Valued TechXpress Customer";
@@ -42,7 +83,7 @@ export default function OrderConfirmationPage() {
             <CheckCircle2 className="w-10 h-10" />
           </div>
           <span className="text-xs font-black uppercase tracking-wider text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-1 rounded-full border border-emerald-200">
-            {t("orderConfirm.badge")}
+            {isVerifyingStripe ? t("orderConfirm.verifyingPayment") : t("orderConfirm.badge")}
           </span>
           <h1 className="text-2xl sm:text-4xl font-black text-slate-900 dark:text-white tracking-tight mt-3">
             {t("orderConfirm.thankYou", { name: customerName })}
