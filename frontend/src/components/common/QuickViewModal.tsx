@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { X, ChevronLeft, ChevronRight, ShoppingBag, Check, Eye, Truck, Scale } from "lucide-react";
 import { useShop } from "../../context/ShopContext";
+import { useLanguage } from "../../context/LanguageContext";
 
 export default function QuickViewModal() {
   const {
@@ -13,6 +14,7 @@ export default function QuickViewModal() {
     isComparing
   } = useShop();
 
+  const { t } = useLanguage();
   const [activeImgIndex, setActiveImgIndex] = useState(0);
 
   useEffect(() => {
@@ -48,17 +50,17 @@ export default function QuickViewModal() {
       />
 
       {/* Modal Dialog */}
-      <div className="relative z-10 w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden my-8 animate-in zoom-in-95 duration-200">
+      <div className="relative z-10 w-full max-w-2xl bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden my-8 animate-in zoom-in-95 duration-200">
         {/* Header */}
-        <div className="flex items-center justify-between p-4 sm:p-5 border-b border-slate-200 bg-slate-50/70">
-          <div className="font-extrabold text-base sm:text-lg text-slate-900">
-            Quick Specifications & Preview
+        <div className="flex items-center justify-between p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/70">
+          <div className="font-extrabold text-base sm:text-lg text-slate-900 dark:text-white">
+            {t("quickView.title")}
           </div>
           <button
-            className="flex items-center justify-center w-9 h-9 rounded-full bg-slate-200/70 hover:bg-slate-300 text-slate-700 transition-colors text-sm font-bold cursor-pointer"
+            className="flex items-center justify-center w-9 h-9 rounded-full bg-slate-200/70 dark:bg-slate-800 hover:bg-slate-300 text-slate-700 dark:text-slate-200 transition-colors text-sm font-bold cursor-pointer"
             type="button"
             onClick={() => setQuickProduct(null)}
-            aria-label="Close modal"
+            aria-label={t("quickView.close")}
           >
             <X className="w-5 h-5" />
           </button>
@@ -68,7 +70,7 @@ export default function QuickViewModal() {
         <div className="p-4 sm:p-6 grid grid-cols-1 md:grid-cols-2 gap-6 max-h-[75vh] overflow-y-auto">
           {/* Media Column */}
           <div className="flex flex-col gap-3">
-            <div className="relative aspect-square w-full rounded-2xl bg-slate-50 p-4 flex items-center justify-center border border-slate-200 overflow-hidden select-none group">
+            <div className="relative aspect-square w-full rounded-2xl bg-slate-50 dark:bg-slate-950 p-4 flex items-center justify-center border border-slate-200 dark:border-slate-800 overflow-hidden select-none group">
               <img
                 key={activeImgIndex}
                 src={images[activeImgIndex]}
@@ -81,7 +83,7 @@ export default function QuickViewModal() {
                   <button
                     type="button"
                     onClick={handlePrev}
-                    className="absolute left-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 hover:bg-white text-slate-900 shadow-md border border-slate-200 flex items-center justify-center transition-all cursor-pointer"
+                    className="absolute left-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 dark:bg-slate-800/90 hover:bg-white text-slate-900 dark:text-white shadow-md border border-slate-200 dark:border-slate-800 flex items-center justify-center transition-all cursor-pointer"
                     aria-label="Previous image"
                   >
                     <ChevronLeft className="w-5 h-5" />
@@ -89,7 +91,7 @@ export default function QuickViewModal() {
                   <button
                     type="button"
                     onClick={handleNext}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 hover:bg-white text-slate-900 shadow-md border border-slate-200 flex items-center justify-center transition-all cursor-pointer"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 dark:bg-slate-800/90 hover:bg-white text-slate-900 dark:text-white shadow-md border border-slate-200 dark:border-slate-800 flex items-center justify-center transition-all cursor-pointer"
                     aria-label="Next image"
                   >
                     <ChevronRight className="w-5 h-5" />
@@ -110,10 +112,10 @@ export default function QuickViewModal() {
                     key={i}
                     type="button"
                     onClick={() => setActiveImgIndex(i)}
-                    className={`relative w-14 h-14 rounded-xl border-2 p-1 bg-white shrink-0 transition-all cursor-pointer overflow-hidden ${
+                    className={`relative w-14 h-14 rounded-xl border-2 p-1 bg-white dark:bg-slate-900 shrink-0 transition-all cursor-pointer overflow-hidden ${
                       activeImgIndex === i
                         ? "border-indigo-600 ring-2 ring-indigo-200 shadow-sm"
-                        : "border-slate-200 opacity-60 hover:opacity-100"
+                        : "border-slate-200 dark:border-slate-800 opacity-60 hover:opacity-100"
                     }`}
                   >
                     <img src={img} alt="" className="w-full h-full object-contain" />
@@ -126,20 +128,20 @@ export default function QuickViewModal() {
           {/* Details Column */}
           <div className="flex flex-col">
             <div className="flex items-center gap-2 mb-2 flex-wrap">
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-800">
                 {quickProduct.categoryName}
               </span>
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60">
                 {quickProduct.brandName}
               </span>
               {discount > 0 && (
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-600 text-white">
-                  {discount}% OFF
+                  {t("wishlistDrawer.off", { pct: discount })}
                 </span>
               )}
             </div>
 
-            <h3 className="font-extrabold text-base sm:text-lg text-slate-900 mb-1 leading-snug">
+            <h3 className="font-extrabold text-base sm:text-lg text-slate-900 dark:text-white mb-1 leading-snug">
               {quickProduct.name}
             </h3>
 
@@ -148,30 +150,30 @@ export default function QuickViewModal() {
             </div>
 
             {/* Price Box */}
-            <div className="flex items-baseline gap-2 mb-4 p-3 bg-slate-50 rounded-xl border border-slate-200">
-              <span className="text-2xl font-black text-indigo-600">
-                {quickProduct.finalPrice.toLocaleString()} EGP
+            <div className="flex items-baseline gap-2 mb-4 p-3 bg-slate-50 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800">
+              <span className="text-2xl font-black text-indigo-600 dark:text-indigo-400">
+                {quickProduct.finalPrice.toLocaleString()} {t("common.egp")}
               </span>
               {Boolean(quickProduct.discountPrice && quickProduct.price > quickProduct.discountPrice) && (
                 <s className="text-xs text-slate-400 line-through">
-                  {quickProduct.price.toLocaleString()} EGP
+                  {quickProduct.price.toLocaleString()} {t("common.egp")}
                 </s>
               )}
             </div>
 
             {/* Highlights */}
-            <div className="space-y-1.5 text-xs text-slate-600 mb-4 bg-indigo-50/50 p-3 rounded-xl border border-indigo-100">
+            <div className="space-y-1.5 text-xs text-slate-600 dark:text-slate-300 mb-4 bg-indigo-50/50 dark:bg-indigo-950/40 p-3 rounded-xl border border-indigo-100 dark:border-indigo-900/50">
               <div className="flex items-center gap-2">
                 <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>2-Year Certified Brand Warranty</span>
+                <span>{t("quickView.warranty")}</span>
               </div>
               <div className="flex items-center gap-2">
                 <Eye className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>Test & verify hardware with courier before payment</span>
+                <span>{t("quickView.inspect")}</span>
               </div>
               <div className="flex items-center gap-2">
                 <Truck className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>Fast 24-48h Delivery to all Egyptian Governorates</span>
+                <span>{t("quickView.delivery")}</span>
               </div>
             </div>
 
@@ -184,7 +186,7 @@ export default function QuickViewModal() {
                   onClick={() => addToCart(quickProduct, 1)}
                 >
                   <ShoppingBag className="w-4 h-4" />
-                  <span>Add to Cart</span>
+                  <span>{t("wishlistDrawer.addToCart")}</span>
                 </button>
 
                 <button
@@ -195,7 +197,7 @@ export default function QuickViewModal() {
                     openCheckoutWithProduct(quickProduct);
                   }}
                 >
-                  <span>Buy Now (COD)</span>
+                  <span>{t("quickView.buyNow")}</span>
                 </button>
               </div>
 
@@ -205,20 +207,20 @@ export default function QuickViewModal() {
                   onClick={() => toggleCompare(quickProduct.id)}
                   className={`flex items-center justify-center gap-1.5 h-9 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
                     isComparing(quickProduct.id)
-                      ? "bg-indigo-50 border-indigo-300 text-indigo-700"
-                      : "border-slate-200 text-slate-700 hover:bg-slate-50"
+                      ? "bg-indigo-50 dark:bg-indigo-950/60 border-indigo-300 text-indigo-700 dark:text-indigo-300"
+                      : "border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
                   }`}
                 >
                   <Scale className="w-3.5 h-3.5" />
-                  <span>{isComparing(quickProduct.id) ? "In Comparison" : "Compare Specs"}</span>
+                  <span>{isComparing(quickProduct.id) ? t("quickView.inComparison") : t("quickView.compareSpecs")}</span>
                 </button>
 
                 <Link
                   to={`/products/${quickProduct.id}`}
                   onClick={() => setQuickProduct(null)}
-                  className="flex items-center justify-center h-9 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold transition-colors"
+                  className="flex items-center justify-center h-9 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold transition-colors"
                 >
-                  Full Technical Specs →
+                  {t("quickView.fullSpecs")}
                 </Link>
               </div>
             </div>

@@ -1,9 +1,11 @@
 import { Link } from "react-router-dom";
 import { Cpu, Phone, Mail, MapPin, Clock, MessageSquare, ShieldCheck, Heart } from "lucide-react";
 import { useShop } from "../../context/ShopContext";
+import { useLanguage } from "../../context/LanguageContext";
 
 export default function Footer() {
   const { setIsWishlistOpen } = useShop();
+  const { t } = useLanguage();
 
   return (
     <footer className="bg-slate-950 text-slate-400 border-t border-slate-800 pt-14 pb-24 md:pb-14" id="footer">
@@ -17,59 +19,59 @@ export default function Footer() {
                 <Cpu className="w-6 h-6" />
               </span>
               <span className="flex flex-col">
-                <span className="font-extrabold text-2xl text-white tracking-wider leading-none">
+                <span className="font-extrabold text-2xl text-white tracking-wider leading-none" dir="ltr">
                   TECH<span className="text-cyan-400">XPRESS</span>
                 </span>
                 <span className="text-[9px] font-bold text-slate-400 tracking-widest uppercase">
-                  HIGH-PERFORMANCE HARDWARE
+                  {t("brand.tagline")}
                 </span>
               </span>
             </Link>
 
             <p className="text-xs leading-relaxed text-slate-400">
-              Your premier e-commerce destination for authentic electronics, developer workstations, flagship smartphones, and pro gaming setups. Complete hardware inspection before payment with authorised nationwide warranty.
+              {t("footer.description")}
             </p>
 
             <div className="flex items-center gap-2 text-xs font-semibold text-emerald-400">
-              <ShieldCheck className="w-4 h-4" />
-              <span>Certified Official Brand Distributor</span>
+              <ShieldCheck className="w-4 h-4 shrink-0" />
+              <span>{t("footer.certifiedDistributor")}</span>
             </div>
           </div>
 
           {/* Quick Categories */}
           <div>
             <h3 className="font-bold text-sm text-white uppercase tracking-wider mb-4">
-              Hardware Categories
+              {t("footer.hardwareCategories")}
             </h3>
             <ul className="space-y-2 text-xs">
               <li>
                 <Link to="/products?categoryId=1" className="hover:text-cyan-400 transition-colors">
-                  Laptops & Workstations
+                  {t("footer.laptopsWorkstations")}
                 </Link>
               </li>
               <li>
                 <Link to="/products?categoryId=2" className="hover:text-cyan-400 transition-colors">
-                  Flagship Smartphones & Tablets
+                  {t("footer.flagshipSmartphones")}
                 </Link>
               </li>
               <li>
                 <Link to="/products?categoryId=3" className="hover:text-cyan-400 transition-colors">
-                  Studio Audio & ANC Headphones
+                  {t("footer.studioAudio")}
                 </Link>
               </li>
               <li>
                 <Link to="/products?categoryId=4" className="hover:text-cyan-400 transition-colors">
-                  Curved & 4K OLED Monitors
+                  {t("footer.curvedOled")}
                 </Link>
               </li>
               <li>
                 <Link to="/products?categoryId=5" className="hover:text-cyan-400 transition-colors">
-                  Gaming Consoles & Gear
+                  {t("footer.gamingConsoles")}
                 </Link>
               </li>
               <li>
                 <Link to="/products?categoryId=6" className="hover:text-cyan-400 transition-colors">
-                  Peripherals & GaN Accessories
+                  {t("footer.peripheralsGan")}
                 </Link>
               </li>
               <li>
@@ -79,7 +81,7 @@ export default function Footer() {
                   className="hover:text-cyan-400 transition-colors inline-flex items-center gap-1.5 cursor-pointer text-slate-400"
                 >
                   <Heart className="w-3.5 h-3.5 text-rose-500" />
-                  <span>Saved Hardware Wishlist</span>
+                  <span>{t("footer.savedWishlist")}</span>
                 </button>
               </li>
             </ul>
@@ -88,27 +90,27 @@ export default function Footer() {
           {/* Customer Care & Policies */}
           <div>
             <h3 className="font-bold text-sm text-white uppercase tracking-wider mb-4">
-              Customer Care & Service
+              {t("footer.customerCare")}
             </h3>
             <ul className="space-y-2 text-xs">
               <li>
                 <Link to="/recommendations" className="hover:text-cyan-400 transition-colors font-bold text-slate-200">
-                  Find My Device Wizard (AI Assistant)
+                  {t("footer.findMyDeviceWizard")}
                 </Link>
               </li>
               <li>
                 <Link to="/compare" className="hover:text-cyan-400 transition-colors font-bold text-slate-200">
-                  Side-by-Side Specs Comparison
+                  {t("footer.sideBySideCompare")}
                 </Link>
               </li>
               <li>
                 <a href="#guarantees" className="hover:text-cyan-400 transition-colors">
-                  Inspection Before Payment Policy
+                  {t("footer.inspectionPolicy")}
                 </a>
               </li>
               <li>
                 <Link to="/profile" className="hover:text-cyan-400 transition-colors">
-                  Track My Order & Delivery Status
+                  {t("footer.trackOrder")}
                 </Link>
               </li>
               <li>
@@ -119,12 +121,12 @@ export default function Footer() {
                   className="hover:text-cyan-400 transition-colors flex items-center gap-1.5"
                 >
                   <MessageSquare className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>WhatsApp VIP Support</span>
+                  <span>{t("footer.whatsappSupport")}</span>
                 </a>
               </li>
               <li>
                 <Link to="/admin" className="hover:text-cyan-400 transition-colors text-slate-500">
-                  Store Administration Panel
+                  {t("footer.storeAdminPanel")}
                 </Link>
               </li>
             </ul>
@@ -133,16 +135,16 @@ export default function Footer() {
           {/* Contact Details */}
           <div>
             <h3 className="font-bold text-sm text-white uppercase tracking-wider mb-4">
-              Direct Contact
+              {t("footer.directContact")}
             </h3>
             <ul className="space-y-2.5 text-xs text-slate-400">
               <li className="flex items-start gap-2.5">
                 <MapPin className="w-4 h-4 text-indigo-400 shrink-0 mt-0.5" />
-                <span>Tech District, New Cairo, Cairo Governorate, Egypt</span>
+                <span>{t("footer.address")}</span>
               </li>
               <li className="flex items-center gap-2.5">
                 <Phone className="w-4 h-4 text-indigo-400 shrink-0" />
-                <span>Sales & Support: 0106 571 2366</span>
+                <span>{t("footer.salesSupport")}</span>
               </li>
               <li className="flex items-center gap-2.5">
                 <Mail className="w-4 h-4 text-indigo-400 shrink-0" />
@@ -150,7 +152,7 @@ export default function Footer() {
               </li>
               <li className="flex items-center gap-2.5">
                 <Clock className="w-4 h-4 text-indigo-400 shrink-0" />
-                <span>Daily: 10:00 AM – 11:00 PM</span>
+                <span>{t("footer.hours")}</span>
               </li>
             </ul>
           </div>
@@ -159,11 +161,11 @@ export default function Footer() {
         {/* Bottom Bar */}
         <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
           <div>
-            © {new Date().getFullYear()} TechXpress Electronics — All Rights Reserved. 100% Genuine Certified Hardware.
+            © {new Date().getFullYear()} {t("footer.copyright")}
           </div>
 
           <div className="flex items-center gap-3 text-slate-400 font-bold flex-wrap">
-            <span>Cash on Delivery</span> · <span>InstaPay</span> · <span>Visa / Mastercard</span> · <span>ValU / Installments</span>
+            <span>{t("footer.cod")}</span> · <span>{t("footer.instapay")}</span> · <span>{t("footer.cards")}</span> · <span>{t("footer.valu")}</span>
           </div>
         </div>
       </div>

@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Search } from "lucide-react";
 import { api } from "../../lib/axios";
+import { useLanguage } from "../../context/LanguageContext";
 
 interface AdminOrder {
   id: number;
@@ -55,12 +56,12 @@ const SAMPLE_ADMIN_ORDERS: AdminOrder[] = [
 ];
 
 export default function AdminOrdersPage() {
+  const { t, isRTL } = useLanguage();
   const [orders, setOrders] = useState<AdminOrder[]>(SAMPLE_ADMIN_ORDERS);
   const [isLoading, setIsLoading] = useState(false);
   const [statusFilter, setStatusFilter] = useState("All");
   const [search, setSearch] = useState("");
 
-  // Status Change Modal
   const [selectedOrder, setSelectedOrder] = useState<AdminOrder | null>(null);
   const [newStatus, setNewStatus] = useState("Processing");
   const [adminNote, setAdminNote] = useState("");
@@ -75,9 +76,7 @@ export default function AdminOrdersPage() {
           setOrders(res.data.items);
         }
       })
-      .catch(() => {
-        // Fallback to sample orders
-      })
+      .catch(() => {})
       .finally(() => {
         setIsLoading(false);
       });
@@ -108,7 +107,6 @@ export default function AdminOrdersPage() {
       );
       setSelectedOrder(null);
     } catch {
-      // Local optimistic fallback
       setOrders(
         orders.map((o) =>
           o.id === selectedOrder.id ? { ...o, status: newStatus } : o
@@ -138,81 +136,81 @@ export default function AdminOrdersPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-            Order Fulfillment Operations
+          <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
+            {t("adminOrders.title")}
           </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Review customer orders, transition lifecycle statuses, and append QC logs.
+          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+            {t("adminOrders.subtitle")}
           </p>
         </div>
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
         <div className="relative flex-1">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Search className={`w-4 h-4 text-slate-400 absolute ${isRTL ? "right-3.5" : "left-3.5"} top-1/2 -translate-y-1/2`} />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by #TXP- or customer name..."
-            className="w-full h-10 pl-10 pr-4 rounded-xl border border-slate-200 text-xs font-semibold focus:outline-none focus:border-indigo-600"
+            placeholder={t("adminOrders.searchPlaceholder")}
+            className={`w-full h-10 ${isRTL ? "pr-10 pl-4" : "pl-10 pr-4"} rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-semibold focus:outline-none focus:border-indigo-600`}
           />
         </div>
 
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="h-10 px-3 rounded-xl border border-slate-200 bg-white text-xs font-bold focus:outline-none focus:border-indigo-600"
+          className="h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-bold focus:outline-none focus:border-indigo-600"
         >
-          <option value="All">All Statuses ({orders.length})</option>
-          <option value="Pending">Pending Confirmation</option>
-          <option value="Processing">Quality Inspection</option>
-          <option value="Shipped">Dispatched / Courier</option>
-          <option value="Delivered">Delivered</option>
-          <option value="Cancelled">Cancelled</option>
+          <option value="All">{t("adminOrders.allStatuses", { count: orders.length })}</option>
+          <option value="Pending">{t("orders.badgePending")}</option>
+          <option value="Processing">{t("orders.badgeProcessing")}</option>
+          <option value="Shipped">{t("orders.badgeShipped")}</option>
+          <option value="Delivered">{t("orders.badgeDelivered")}</option>
+          <option value="Cancelled">{t("orders.badgeCancelled")}</option>
         </select>
       </div>
 
       {/* Orders Table */}
-      <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <table className="w-full text-left text-xs border-collapse min-w-[800px]">
+      <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm">
+        <table className="w-full text-start text-xs border-collapse min-w-[800px]">
           <thead>
-            <tr className="border-b border-slate-200 bg-slate-50/70 text-slate-400 font-extrabold uppercase">
-              <th className="py-3 px-4">Tracking Code</th>
-              <th className="py-3 px-4">Customer Details</th>
-              <th className="py-3 px-4">Date Placed</th>
-              <th className="py-3 px-4">Payment</th>
-              <th className="py-3 px-4">Total (EGP)</th>
-              <th className="py-3 px-4">Current Status</th>
-              <th className="py-3 px-4 text-right">Fulfillment Action</th>
+            <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/70 text-slate-400 font-extrabold uppercase">
+              <th className="py-3 px-4">{t("adminOrders.trackingCode")}</th>
+              <th className="py-3 px-4">{t("adminOrders.customerDetails")}</th>
+              <th className="py-3 px-4">{t("adminOrders.datePlaced")}</th>
+              <th className="py-3 px-4">{t("adminOrders.payment")}</th>
+              <th className="py-3 px-4">{t("adminOrders.total")}</th>
+              <th className="py-3 px-4">{t("adminOrders.currentStatus")}</th>
+              <th className="py-3 px-4 text-end">{t("adminOrders.action")}</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
             {isLoading ? (
               <tr>
                 <td colSpan={7} className="py-8 text-center text-slate-400">
-                  Loading fulfillment orders...
+                  {t("orders.loading")}
                 </td>
               </tr>
             ) : filteredOrders.map((o) => (
               <tr key={o.id} className="hover:bg-slate-50/50">
-                <td className="py-3 px-4 font-mono font-bold text-slate-900">
+                <td className="py-3 px-4 font-mono font-bold text-slate-900 dark:text-white">
                   #{o.orderNumber}
                 </td>
                 <td className="py-3 px-4">
-                  <div className="font-bold text-slate-900">{o.customerName}</div>
+                  <div className="font-bold text-slate-900 dark:text-white">{o.customerName}</div>
                   <div className="text-[11px] text-slate-400">{o.customerEmail}</div>
                 </td>
-                <td className="py-3 px-4 text-slate-500">
+                <td className="py-3 px-4 text-slate-500 dark:text-slate-400">
                   {new Date(o.createdAt).toLocaleDateString()}
                 </td>
                 <td className="py-3 px-4">
-                  <span className="font-semibold text-slate-700">{o.paymentMethod}</span>
+                  <span className="font-semibold text-slate-700 dark:text-slate-200">{o.paymentMethod}</span>
                   <span className="block text-[10px] text-slate-400">{o.paymentStatus}</span>
                 </td>
-                <td className="py-3 px-4 font-black text-slate-900">
-                  {o.totalAmount.toLocaleString()} EGP
+                <td className="py-3 px-4 font-black text-slate-900 dark:text-white">
+                  {o.totalAmount.toLocaleString()} {t("common.egp")}
                 </td>
                 <td className="py-3 px-4">
                   <span
@@ -231,13 +229,13 @@ export default function AdminOrdersPage() {
                     {o.status}
                   </span>
                 </td>
-                <td className="py-3 px-4 text-right">
+                <td className="py-3 px-4 text-end">
                   <button
                     type="button"
                     onClick={() => handleOpenStatusModal(o)}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 text-slate-700 hover:text-indigo-600 hover:border-indigo-300 font-bold text-xs transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:text-indigo-600 hover:border-indigo-300 font-bold text-xs transition-colors cursor-pointer"
                   >
-                    <span>Change Status</span>
+                    <span>{t("adminOrders.changeStatus")}</span>
                   </button>
                 </td>
               </tr>
@@ -249,42 +247,41 @@ export default function AdminOrdersPage() {
       {/* Change Status Modal */}
       {selectedOrder && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl animate-in zoom-in-95 duration-200">
-            <h3 className="font-black text-base text-slate-900 mb-1">
-              Update Order Status
+          <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full p-6 shadow-2xl animate-in zoom-in-95 duration-200">
+            <h3 className="font-black text-base text-slate-900 dark:text-white mb-1">
+              {t("adminOrders.updateStatus")}
             </h3>
-            <p className="text-xs text-slate-500 mb-4">
-              Tracking Reference: #{selectedOrder.orderNumber}
+            <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
+              {t("orderConfirm.trackingNumber")} #{selectedOrder.orderNumber}
             </p>
 
             <form onSubmit={handleUpdateStatus} className="space-y-4">
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  New Status
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                  {t("adminOrders.newStatus")}
                 </label>
                 <select
                   value={newStatus}
                   onChange={(e) => setNewStatus(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-bold bg-white focus:outline-none focus:border-indigo-600"
+                  className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-bold bg-white dark:bg-slate-900 focus:outline-none focus:border-indigo-600"
                 >
-                  <option value="Pending">Pending Confirmation</option>
-                  <option value="Processing">Quality Inspection</option>
-                  <option value="Shipped">Dispatched / Out for Delivery</option>
-                  <option value="Delivered">Delivered & Closed</option>
-                  <option value="Cancelled">Cancelled</option>
+                  <option value="Pending">{t("orders.badgePending")}</option>
+                  <option value="Processing">{t("orders.badgeProcessing")}</option>
+                  <option value="Shipped">{t("orders.badgeShipped")}</option>
+                  <option value="Delivered">{t("orders.badgeDelivered")}</option>
+                  <option value="Cancelled">{t("orders.badgeCancelled")}</option>
                 </select>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Internal Tech Note (Optional)
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                  {t("adminOrders.internalNote")}
                 </label>
                 <textarea
                   rows={3}
                   value={adminNote}
                   onChange={(e) => setAdminNote(e.target.value)}
-                  placeholder="e.g. Serial checked: SN-492198, handed to express driver."
-                  className="w-full p-3 rounded-xl border border-slate-200 text-xs font-medium focus:outline-none focus:border-indigo-600 resize-none"
+                  className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-medium focus:outline-none focus:border-indigo-600 resize-none"
                 />
               </div>
 
@@ -292,16 +289,16 @@ export default function AdminOrdersPage() {
                 <button
                   type="button"
                   onClick={() => setSelectedOrder(null)}
-                  className="flex-1 h-10 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                  className="flex-1 h-10 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
                 >
-                  Cancel
+                  {t("common.cancel")}
                 </button>
                 <button
                   type="submit"
                   disabled={isUpdating}
                   className="flex-1 h-10 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm cursor-pointer disabled:bg-slate-400"
                 >
-                  {isUpdating ? "Saving..." : "Update Status"}
+                  {isUpdating ? t("profile.saving") : t("adminOrders.updateStatus")}
                 </button>
               </div>
             </form>

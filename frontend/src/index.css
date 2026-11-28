@@ -1,5 +1,7 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@500;600;700;800;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&family=Inter:wght@300;400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@500;600;700;800;900&display=swap');
 @import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -42,6 +44,16 @@ body {
   text-rendering: optimizeLegibility;
   overflow-x: hidden;
   position: relative;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.dark body {
+  background-color: #020617;
+  color: #f8fafc;
+}
+
+[dir="rtl"] body {
+  font-family: 'Cairo', var(--font-sans);
 }
 
 /* Scrollbar utilities for horizontal scrolling chips */
@@ -72,6 +84,10 @@ body {
   width: max-content;
   animation: marquee-rtl 35s linear infinite;
   will-change: transform;
+}
+
+[dir="rtl"] .animate-marquee {
+  direction: ltr;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,6 +1,7 @@
 import { NavLink } from "react-router-dom";
 import { Home, Grid, Scale, Heart, ShoppingBag } from "lucide-react";
 import { useShop } from "../../context/ShopContext";
+import { useLanguage } from "../../context/LanguageContext";
 
 export default function MobileBottomNav() {
   const {
@@ -10,6 +11,8 @@ export default function MobileBottomNav() {
     setIsCartOpen,
     setIsWishlistOpen
   } = useShop();
+
+  const { t } = useLanguage();
 
   return (
     <nav
@@ -27,7 +30,7 @@ export default function MobileBottomNav() {
         }
       >
         <Home className="w-5 h-5" />
-        <span>Home</span>
+        <span>{t("common.home")}</span>
       </NavLink>
 
       {/* Shop */}
@@ -40,7 +43,7 @@ export default function MobileBottomNav() {
         }
       >
         <Grid className="w-5 h-5" />
-        <span>Catalog</span>
+        <span>{t("common.catalog")}</span>
       </NavLink>
 
       {/* Compare */}
@@ -60,7 +63,7 @@ export default function MobileBottomNav() {
             </span>
           )}
         </div>
-        <span>Compare</span>
+        <span>{t("common.compare")}</span>
       </NavLink>
 
       {/* Wishlist */}
@@ -77,7 +80,7 @@ export default function MobileBottomNav() {
             </span>
           )}
         </div>
-        <span>Saved</span>
+        <span>{t("common.saved")}</span>
       </button>
 
       {/* Cart */}
@@ -94,7 +97,7 @@ export default function MobileBottomNav() {
             </span>
           )}
         </div>
-        <span>Cart</span>
+        <span>{t("common.cart")}</span>
       </button>
     </nav>
   );

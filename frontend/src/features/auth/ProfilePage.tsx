@@ -15,6 +15,7 @@ import {
   Phone
 } from "lucide-react";
 import { useShop } from "../../context/ShopContext";
+import { useLanguage } from "../../context/LanguageContext";
 import { orderService } from "../../services/orderService";
 import type { AddressDto } from "../../types/order";
 import { EGYPT_GOVERNORATES } from "../../types/cart";
@@ -22,13 +23,13 @@ import { EGYPT_GOVERNORATES } from "../../types/cart";
 export default function ProfilePage() {
   const navigate = useNavigate();
   const { user, isAuthenticated, isAdmin, logout } = useShop();
+  const { t, language, isRTL } = useLanguage();
 
   const [activeTab, setActiveTab] = useState<"addresses" | "orders" | "account">("addresses");
   const [addresses, setAddresses] = useState<AddressDto[]>([]);
   const [isLoadingAddresses, setIsLoadingAddresses] = useState(false);
   const [showAddAddressModal, setShowAddAddressModal] = useState(false);
 
-  // New address state
   const [newRecipient, setNewRecipient] = useState(user?.fullName || "");
   const [newPhone, setNewPhone] = useState(user?.phoneNumber || "");
   const [newGov, setNewGov] = useState("Cairo (القاهرة)");
@@ -40,7 +41,6 @@ export default function ProfilePage() {
   const [addressError, setAddressError] = useState("");
   const [isSavingAddress, setIsSavingAddress] = useState(false);
 
-  // Load addresses
   const loadAddresses = () => {
     if (isAuthenticated) {
       setIsLoadingAddresses(true);
@@ -69,7 +69,7 @@ export default function ProfilePage() {
     setAddressError("");
 
     if (!newRecipient.trim() || !newPhone.trim() || !newStreet.trim() || !newCity.trim()) {
-      setAddressError("Please fill out all required fields.");
+      setAddressError(t("checkoutModal.errAddress"));
       return;
     }
 
@@ -92,8 +92,7 @@ export default function ProfilePage() {
       setNewBuilding("");
       setNewNotes("");
       loadAddresses();
-    } catch (err: any) {
-      // Fallback local address if offline
+    } catch {
       const mockAddr: AddressDto = {
         id: Date.now(),
         recipientName: newRecipient.trim(),
@@ -123,27 +122,27 @@ export default function ProfilePage() {
 
   if (!isAuthenticated && !user) {
     return (
-      <div className="min-h-screen bg-slate-50 py-16 px-4">
-        <div className="max-w-md mx-auto text-center bg-white p-8 rounded-3xl border border-slate-200 shadow-sm">
-          <div className="w-16 h-16 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto mb-4">
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 py-16 px-4">
+        <div className="max-w-md mx-auto text-center bg-white dark:bg-slate-900 p-8 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm">
+          <div className="w-16 h-16 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mx-auto mb-4">
             <User className="w-8 h-8" />
           </div>
-          <h2 className="text-xl font-black text-slate-900 mb-2">Sign in to Access Your Account</h2>
-          <p className="text-xs text-slate-500 mb-6">
-            Manage your hardware orders, delivery locations, and view tax invoices.
+          <h2 className="text-xl font-black text-slate-900 dark:text-white mb-2">{t("profile.signInAccess")}</h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mb-6">
+            {t("profile.signInDesc")}
           </p>
           <div className="flex gap-3 justify-center">
             <Link
               to="/login"
               className="px-5 h-11 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-sm flex items-center justify-center"
             >
-              Sign In
+              {t("common.signIn")}
             </Link>
             <Link
               to="/register"
-              className="px-5 h-11 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors flex items-center justify-center"
+              className="px-5 h-11 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold transition-colors flex items-center justify-center"
             >
-              Create Account
+              {t("auth.createAccount")}
             </Link>
           </div>
         </div>
@@ -161,13 +160,13 @@ export default function ProfilePage() {
     : "TX";
 
   return (
-    <div className="min-h-screen bg-slate-50 py-8 sm:py-12">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 py-8 sm:py-12">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Breadcrumb */}
-        <nav className="flex items-center gap-2 text-xs text-slate-500 mb-6">
-          <Link to="/" className="hover:text-indigo-600 transition-colors">Home</Link>
+        <nav className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mb-6">
+          <Link to="/" className="hover:text-indigo-600 transition-colors">{t("common.home")}</Link>
           <span>/</span>
-          <span className="text-slate-900 font-semibold">User Profile</span>
+          <span className="text-slate-900 dark:text-white font-semibold">{t("profile.breadcrumb")}</span>
         </nav>
 
         {/* Profile Header Banner */}
@@ -178,19 +177,19 @@ export default function ProfilePage() {
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-xl sm:text-2xl font-black text-white">{user?.fullName || "Account Member"}</h1>
+                <h1 className="text-xl sm:text-2xl font-black text-white">{user?.fullName || t("nav.myAccount")}</h1>
                 {isAdmin ? (
                   <span className="text-[10px] font-black uppercase tracking-wider bg-rose-500/20 text-rose-300 border border-rose-500/30 px-2.5 py-0.5 rounded-full flex items-center gap-1">
-                    <Shield className="w-3 h-3" /> System Admin
+                    <Shield className="w-3 h-3" /> {t("profile.systemAdmin")}
                   </span>
                 ) : (
                   <span className="text-[10px] font-black uppercase tracking-wider bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 px-2.5 py-0.5 rounded-full">
-                    Verified Customer
+                    {t("profile.verifiedCustomer")}
                   </span>
                 )}
               </div>
               <p className="text-xs text-slate-400 mt-1 flex items-center gap-1.5">
-                <Mail className="w-3.5 h-3.5 text-slate-500" />
+                <Mail className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
                 <span>{user?.email || "customer@techxpress.eg"}</span>
               </p>
             </div>
@@ -203,7 +202,7 @@ export default function ProfilePage() {
                 className="inline-flex items-center gap-2 px-4 h-11 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-md shadow-indigo-600/30 transition-all"
               >
                 <ShieldCheck className="w-4 h-4" />
-                <span>Admin Dashboard</span>
+                <span>{t("drawer.adminDashboard")}</span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </Link>
             )}
@@ -214,24 +213,24 @@ export default function ProfilePage() {
               className="inline-flex items-center gap-2 px-4 h-11 rounded-xl border border-white/20 hover:bg-white/10 text-white text-xs font-bold transition-colors cursor-pointer"
             >
               <LogOut className="w-4 h-4" />
-              <span>Sign Out</span>
+              <span>{t("common.signOut")}</span>
             </button>
           </div>
         </div>
 
         {/* Tab Controls */}
-        <div className="flex border-b border-slate-200 mb-8 gap-4 overflow-x-auto">
+        <div className="flex border-b border-slate-200 dark:border-slate-800 mb-8 gap-4 overflow-x-auto">
           <button
             type="button"
             onClick={() => setActiveTab("addresses")}
             className={`pb-4 px-2 text-xs sm:text-sm font-bold border-b-2 transition-colors cursor-pointer whitespace-nowrap flex items-center gap-2 ${
               activeTab === "addresses"
-                ? "border-indigo-600 text-indigo-600"
-                : "border-transparent text-slate-500 hover:text-slate-800"
+                ? "border-indigo-600 text-indigo-600 dark:text-indigo-400"
+                : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800"
             }`}
           >
             <MapPin className="w-4 h-4" />
-            <span>Delivery Addresses ({addresses.length})</span>
+            <span>{t("profile.tabAddresses", { count: addresses.length })}</span>
           </button>
 
           <button
@@ -239,12 +238,12 @@ export default function ProfilePage() {
             onClick={() => setActiveTab("orders")}
             className={`pb-4 px-2 text-xs sm:text-sm font-bold border-b-2 transition-colors cursor-pointer whitespace-nowrap flex items-center gap-2 ${
               activeTab === "orders"
-                ? "border-indigo-600 text-indigo-600"
-                : "border-transparent text-slate-500 hover:text-slate-800"
+                ? "border-indigo-600 text-indigo-600 dark:text-indigo-400"
+                : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800"
             }`}
           >
             <Package className="w-4 h-4" />
-            <span>Order History</span>
+            <span>{t("profile.tabOrders")}</span>
           </button>
 
           <button
@@ -252,12 +251,12 @@ export default function ProfilePage() {
             onClick={() => setActiveTab("account")}
             className={`pb-4 px-2 text-xs sm:text-sm font-bold border-b-2 transition-colors cursor-pointer whitespace-nowrap flex items-center gap-2 ${
               activeTab === "account"
-                ? "border-indigo-600 text-indigo-600"
-                : "border-transparent text-slate-500 hover:text-slate-800"
+                ? "border-indigo-600 text-indigo-600 dark:text-indigo-400"
+                : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800"
             }`}
           >
             <User className="w-4 h-4" />
-            <span>Account Security</span>
+            <span>{t("profile.tabAccount")}</span>
           </button>
         </div>
 
@@ -266,11 +265,11 @@ export default function ProfilePage() {
           <div>
             <div className="flex items-center justify-between mb-6">
               <div>
-                <h3 className="text-base sm:text-lg font-black text-slate-900">
-                  Saved Delivery Locations
+                <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
+                  {t("profile.savedLocations")}
                 </h3>
-                <p className="text-xs text-slate-500">
-                  Manage addresses used for express hardware deliveries across Egypt.
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {t("profile.savedLocationsDesc")}
                 </p>
               </div>
 
@@ -280,23 +279,23 @@ export default function ProfilePage() {
                 className="inline-flex items-center gap-1.5 px-4 h-10 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-sm cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
-                <span>Add New Address</span>
+                <span>{t("profile.addNewAddress")}</span>
               </button>
             </div>
 
             {isLoadingAddresses ? (
-              <div className="p-8 text-center text-xs text-slate-400">Loading addresses...</div>
+              <div className="p-8 text-center text-xs text-slate-400">{t("profile.loadingAddresses")}</div>
             ) : addresses.length === 0 ? (
-              <div className="p-10 rounded-3xl bg-white border border-slate-200 text-center">
+              <div className="p-10 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center">
                 <MapPin className="w-10 h-10 text-slate-300 mx-auto mb-3" />
-                <h4 className="font-bold text-slate-800 text-sm">No Saved Addresses Found</h4>
-                <p className="text-xs text-slate-400 mt-1 mb-4">Add your home or office delivery address for faster checkout.</p>
+                <h4 className="font-bold text-slate-800 dark:text-slate-100 text-sm">{t("profile.noAddressesTitle")}</h4>
+                <p className="text-xs text-slate-400 mt-1 mb-4">{t("profile.noAddressesDesc")}</p>
                 <button
                   type="button"
                   onClick={() => setShowAddAddressModal(true)}
-                  className="inline-flex items-center gap-2 px-4 h-10 rounded-xl bg-slate-900 text-white text-xs font-bold"
+                  className="inline-flex items-center gap-2 px-4 h-10 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer"
                 >
-                  <Plus className="w-4 h-4" /> Add Address
+                  <Plus className="w-4 h-4" /> {t("profile.addAddress")}
                 </button>
               </div>
             ) : (
@@ -304,38 +303,38 @@ export default function ProfilePage() {
                 {addresses.map((addr) => (
                   <div
                     key={addr.id}
-                    className="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm relative flex flex-col"
+                    className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm relative flex flex-col"
                   >
                     <div className="flex items-center justify-between mb-2">
-                      <span className="font-bold text-sm text-slate-900">{addr.recipientName}</span>
+                      <span className="font-bold text-sm text-slate-900 dark:text-white">{addr.recipientName}</span>
                       {addr.isDefault && (
-                        <span className="text-[10px] font-extrabold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded">
-                          Default Destination
+                        <span className="text-[10px] font-extrabold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 px-2 py-0.5 rounded">
+                          {t("profile.defaultDest")}
                         </span>
                       )}
                     </div>
 
-                    <div className="text-xs text-slate-600 space-y-1 mb-4 flex-1">
-                      <div className="font-semibold text-slate-800">{addr.city}</div>
-                      <div>{addr.street} {addr.buildingNumber ? `, Bldg ${addr.buildingNumber}` : ""}</div>
+                    <div className="text-xs text-slate-600 dark:text-slate-300 space-y-1 mb-4 flex-1">
+                      <div className="font-semibold text-slate-800 dark:text-slate-100">{addr.city}</div>
+                      <div>{addr.street} {addr.buildingNumber ? `, ${addr.buildingNumber}` : ""}</div>
                       {addr.additionalDetails && (
                         <div className="text-[11px] text-slate-400 italic">{addr.additionalDetails}</div>
                       )}
-                      <div className="text-slate-500 pt-2 flex items-center gap-1.5">
+                      <div className="text-slate-500 dark:text-slate-400 pt-2 flex items-center gap-1.5">
                         <Phone className="w-3.5 h-3.5 text-slate-400" />
                         <span>{addr.phoneNumber}</span>
                       </div>
                     </div>
 
                     {!addr.isLocked && (
-                      <div className="pt-3 border-t border-slate-100 flex justify-end">
+                      <div className="pt-3 border-t border-slate-100 dark:border-slate-800/80 flex justify-end">
                         <button
                           type="button"
                           onClick={() => handleDeleteAddress(addr.id)}
                           className="text-xs font-bold text-rose-500 hover:text-rose-700 inline-flex items-center gap-1 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
-                          <span>Delete</span>
+                          <span>{t("common.delete")}</span>
                         </button>
                       </div>
                     )}
@@ -351,35 +350,35 @@ export default function ProfilePage() {
           <div>
             <div className="flex items-center justify-between mb-6">
               <div>
-                <h3 className="text-base sm:text-lg font-black text-slate-900">
-                  Hardware Order History
+                <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
+                  {t("profile.orderHistoryTitle")}
                 </h3>
-                <p className="text-xs text-slate-500">
-                  Track shipment status, view invoices, and manage warranty records.
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {t("profile.orderHistoryDesc")}
                 </p>
               </div>
 
               <Link
                 to="/orders"
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-600 hover:text-indigo-700"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700"
               >
-                <span>Full Orders Portal</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+                <span>{t("profile.fullOrdersPortal")}</span>
+                <ArrowRight className={`w-3.5 h-3.5 ${isRTL ? "rotate-180" : ""}`} />
               </Link>
             </div>
 
-            <div className="p-8 rounded-3xl bg-white border border-slate-200 text-center">
+            <div className="p-8 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center">
               <Package className="w-10 h-10 text-slate-300 mx-auto mb-3" />
-              <h4 className="font-bold text-slate-800 text-sm">Review All Your Tech Orders</h4>
+              <h4 className="font-bold text-slate-800 dark:text-slate-100 text-sm">{t("profile.reviewOrdersTitle")}</h4>
               <p className="text-xs text-slate-400 mt-1 mb-4 max-w-sm mx-auto">
-                All order tracking numbers, itemized serial numbers, and delivery milestones are accessible in the dedicated orders viewer.
+                {t("profile.reviewOrdersDesc")}
               </p>
               <Link
                 to="/orders"
                 className="inline-flex items-center gap-2 px-5 h-10 rounded-xl bg-indigo-600 text-white text-xs font-bold shadow-sm"
               >
                 <Package className="w-4 h-4" />
-                <span>Go to Orders Page</span>
+                <span>{t("profile.goToOrders")}</span>
               </Link>
             </div>
           </div>
@@ -387,38 +386,38 @@ export default function ProfilePage() {
 
         {/* Tab 3: Account Info */}
         {activeTab === "account" && (
-          <div className="max-w-2xl bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-sm space-y-6">
-            <h3 className="text-base sm:text-lg font-black text-slate-900 pb-4 border-b border-slate-100">
-              Account Credentials
+          <div className="max-w-2xl bg-white dark:bg-slate-900 p-6 sm:p-8 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-6">
+            <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white pb-4 border-b border-slate-100 dark:border-slate-800/80">
+              {t("profile.credentialsTitle")}
             </h3>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
               <div>
-                <span className="font-bold text-slate-500 block mb-1">Full Legal Name</span>
-                <div className="p-3 bg-slate-50 rounded-xl font-bold text-slate-800 border border-slate-100">
-                  {user?.fullName || "Not provided"}
+                <span className="font-bold text-slate-500 dark:text-slate-400 block mb-1">{t("auth.fullLegalName")}</span>
+                <div className="p-3 bg-slate-50 dark:bg-slate-950 rounded-xl font-bold text-slate-800 dark:text-slate-100 border border-slate-100 dark:border-slate-800/80">
+                  {user?.fullName || t("profile.notProvided")}
                 </div>
               </div>
 
               <div>
-                <span className="font-bold text-slate-500 block mb-1">Email Address</span>
-                <div className="p-3 bg-slate-50 rounded-xl font-bold text-slate-800 border border-slate-100">
+                <span className="font-bold text-slate-500 dark:text-slate-400 block mb-1">{t("auth.emailAddress")}</span>
+                <div className="p-3 bg-slate-50 dark:bg-slate-950 rounded-xl font-bold text-slate-800 dark:text-slate-100 border border-slate-100 dark:border-slate-800/80">
                   {user?.email || "customer@techxpress.eg"}
                 </div>
               </div>
 
               <div>
-                <span className="font-bold text-slate-500 block mb-1">Security Tier</span>
-                <div className="p-3 bg-slate-50 rounded-xl font-bold text-emerald-700 border border-slate-100 flex items-center gap-1.5">
+                <span className="font-bold text-slate-500 dark:text-slate-400 block mb-1">{t("profile.securityTier")}</span>
+                <div className="p-3 bg-slate-50 dark:bg-slate-950 rounded-xl font-bold text-emerald-700 border border-slate-100 dark:border-slate-800/80 flex items-center gap-1.5">
                   <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                  <span>256-Bit SSL Protected</span>
+                  <span>{t("profile.sslProtected")}</span>
                 </div>
               </div>
 
               <div>
-                <span className="font-bold text-slate-500 block mb-1">Assigned Role</span>
-                <div className="p-3 bg-slate-50 rounded-xl font-bold text-indigo-700 border border-slate-100">
-                  {user?.roles?.join(", ") || "Customer"}
+                <span className="font-bold text-slate-500 dark:text-slate-400 block mb-1">{t("profile.assignedRole")}</span>
+                <div className="p-3 bg-slate-50 dark:bg-slate-950 rounded-xl font-bold text-indigo-700 dark:text-indigo-300 border border-slate-100 dark:border-slate-800/80">
+                  {user?.roles?.join(", ") || t("auth.customer")}
                 </div>
               </div>
             </div>
@@ -428,23 +427,23 @@ export default function ProfilePage() {
         {/* Add Address Modal */}
         {showAddAddressModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-            <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl animate-in zoom-in-95 duration-200">
-              <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-5">
-                <h3 className="font-black text-base sm:text-lg text-slate-900 flex items-center gap-2">
-                  <MapPin className="w-5 h-5 text-indigo-600" />
-                  <span>Add Delivery Destination</span>
+            <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl animate-in zoom-in-95 duration-200">
+              <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800/80 mb-5">
+                <h3 className="font-black text-base sm:text-lg text-slate-900 dark:text-white flex items-center gap-2">
+                  <MapPin className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+                  <span>{t("profile.addModalTitle")}</span>
                 </h3>
                 <button
                   type="button"
                   onClick={() => setShowAddAddressModal(false)}
-                  className="w-8 h-8 rounded-full bg-slate-100 text-slate-500 hover:text-slate-800 flex items-center justify-center text-sm font-bold cursor-pointer"
+                  className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-800 flex items-center justify-center text-sm font-bold cursor-pointer"
                 >
                   ✕
                 </button>
               </div>
 
               {addressError && (
-                <div className="mb-4 p-3 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold">
+                <div className="mb-4 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-700 text-xs font-bold">
                   {addressError}
                 </div>
               )}
@@ -452,22 +451,21 @@ export default function ProfilePage() {
               <form onSubmit={handleCreateAddress} className="space-y-4">
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Recipient Name *
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                      {t("profile.recipientName")}
                     </label>
                     <input
                       type="text"
                       required
                       value={newRecipient}
                       onChange={(e) => setNewRecipient(e.target.value)}
-                      placeholder="Name"
-                      className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-semibold focus:outline-none focus:border-indigo-600"
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-semibold focus:outline-none focus:border-indigo-600"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Egyptian Phone *
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                      {t("profile.egyptPhone")}
                     </label>
                     <input
                       type="tel"
@@ -475,82 +473,78 @@ export default function ProfilePage() {
                       value={newPhone}
                       onChange={(e) => setNewPhone(e.target.value)}
                       placeholder="01012345678"
-                      className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-semibold focus:outline-none focus:border-indigo-600"
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-semibold focus:outline-none focus:border-indigo-600"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Governorate *
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                      {t("checkoutPage.governorate")} *
                     </label>
                     <select
                       value={newGov}
                       onChange={(e) => setNewGov(e.target.value)}
-                      className="w-full h-10 px-2 rounded-xl border border-slate-200 text-xs font-semibold bg-white focus:outline-none focus:border-indigo-600"
+                      className="w-full h-10 px-2 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-semibold bg-white dark:bg-slate-900 focus:outline-none focus:border-indigo-600"
                     >
                       {EGYPT_GOVERNORATES.map((g) => (
                         <option key={g.name} value={g.name}>
-                          {g.name}
+                          {language === "ar" ? g.nameAr : g.name}
                         </option>
                       ))}
                     </select>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      City / District *
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                      {t("checkoutPage.cityDistrict")} *
                     </label>
                     <input
                       type="text"
                       required
                       value={newCity}
                       onChange={(e) => setNewCity(e.target.value)}
-                      placeholder="e.g. New Cairo"
-                      className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-semibold focus:outline-none focus:border-indigo-600"
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-semibold focus:outline-none focus:border-indigo-600"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Street Address *
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                    {t("checkoutPage.streetAddress")} *
                   </label>
                   <input
                     type="text"
                     required
                     value={newStreet}
                     onChange={(e) => setNewStreet(e.target.value)}
-                    placeholder="Street name, landmark"
-                    className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-semibold focus:outline-none focus:border-indigo-600"
+                    className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-semibold focus:outline-none focus:border-indigo-600"
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Building / Floor
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                      {t("checkoutPage.building")}
                     </label>
                     <input
                       type="text"
                       value={newBuilding}
                       onChange={(e) => setNewBuilding(e.target.value)}
-                      placeholder="Bldg 4, Fl 2"
-                      className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-semibold focus:outline-none focus:border-indigo-600"
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-semibold focus:outline-none focus:border-indigo-600"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Additional Notes
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                      {t("checkoutPage.notes")}
                     </label>
                     <input
                       type="text"
                       value={newNotes}
                       onChange={(e) => setNewNotes(e.target.value)}
-                      placeholder="Call on arrival"
-                      className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-semibold focus:outline-none focus:border-indigo-600"
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-semibold focus:outline-none focus:border-indigo-600"
                     />
                   </div>
                 </div>
@@ -560,10 +554,10 @@ export default function ProfilePage() {
                     type="checkbox"
                     checked={isDefault}
                     onChange={(e) => setIsDefault(e.target.checked)}
-                    className="rounded text-indigo-600"
+                    className="rounded text-indigo-600 dark:text-indigo-400"
                   />
-                  <span className="text-xs text-slate-700 font-semibold">
-                    Set as default delivery address
+                  <span className="text-xs text-slate-700 dark:text-slate-200 font-semibold">
+                    {t("profile.setDefault")}
                   </span>
                 </label>
 
@@ -571,9 +565,9 @@ export default function ProfilePage() {
                   <button
                     type="button"
                     onClick={() => setShowAddAddressModal(false)}
-                    className="flex-1 h-10 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                    className="flex-1 h-10 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
                   >
-                    Cancel
+                    {t("common.cancel")}
                   </button>
 
                   <button
@@ -581,7 +575,7 @@ export default function ProfilePage() {
                     disabled={isSavingAddress}
                     className="flex-1 h-10 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm cursor-pointer disabled:bg-slate-400"
                   >
-                    {isSavingAddress ? "Saving..." : "Save Address"}
+                    {isSavingAddress ? t("profile.saving") : t("profile.saveAddress")}
                   </button>
                 </div>
               </form>

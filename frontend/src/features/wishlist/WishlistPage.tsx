@@ -11,6 +11,7 @@ import {
   Cpu
 } from "lucide-react";
 import { useShop } from "../../context/ShopContext";
+import { useLanguage } from "../../context/LanguageContext";
 import ProductCard from "../products/ProductCard";
 
 export default function WishlistPage() {
@@ -23,7 +24,8 @@ export default function WishlistPage() {
     sendDirectWhatsApp
   } = useShop();
 
-  // Filter wishlisted items
+  const { t, isRTL } = useLanguage();
+
   const wishlistProducts = products.filter((p) => wishlist.includes(p.id));
 
   const totalValue = wishlistProducts.reduce(
@@ -41,34 +43,33 @@ export default function WishlistPage() {
   };
 
   const handleClearWishlist = () => {
-    // Toggle all out
     wishlist.forEach((id) => toggleWishlist(id));
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 py-8 sm:py-12">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 py-8 sm:py-12">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Breadcrumb */}
-        <nav className="flex items-center gap-2 text-xs text-slate-500 mb-6">
+        <nav className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mb-6">
           <Link to="/" className="hover:text-indigo-600 transition-colors">
-            Home
+            {t("common.home")}
           </Link>
           <span>/</span>
-          <span className="text-slate-900 font-semibold">Wishlist</span>
+          <span className="text-slate-900 dark:text-white font-semibold">{t("common.wishlist")}</span>
         </nav>
 
         {/* Page Header */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-8 border-b border-slate-200">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-8 border-b border-slate-200 dark:border-slate-800">
           <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-50 text-rose-600 text-xs font-bold mb-2">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-50 dark:bg-rose-950/40 text-rose-600 text-xs font-bold mb-2">
               <Heart className="w-3.5 h-3.5 fill-rose-500 text-rose-500" />
-              <span>Personal Gear Locker</span>
+              <span>{t("wishlistPage.lockerBadge")}</span>
             </div>
-            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black text-slate-900 tracking-tight">
-              My Saved Hardware
+            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black text-slate-900 dark:text-white tracking-tight">
+              {t("wishlistPage.title")}
             </h1>
-            <p className="text-xs sm:text-sm text-slate-500 mt-1">
-              Keep track of dream builds, flagship smartphones, and pro workstations.
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+              {t("wishlistPage.subtitle")}
             </p>
           </div>
 
@@ -77,10 +78,10 @@ export default function WishlistPage() {
               <button
                 type="button"
                 onClick={handleClearWishlist}
-                className="inline-flex items-center gap-1.5 px-4 h-11 rounded-xl border border-slate-200 bg-white text-slate-600 hover:text-rose-600 hover:border-rose-200 text-xs font-bold transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 h-11 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:text-rose-600 hover:border-rose-200 text-xs font-bold transition-colors cursor-pointer"
               >
                 <Trash2 className="w-4 h-4" />
-                <span>Clear All</span>
+                <span>{t("compare.clearAll")}</span>
               </button>
 
               <button
@@ -89,7 +90,7 @@ export default function WishlistPage() {
                 className="inline-flex items-center gap-2 px-6 h-11 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold shadow-md shadow-indigo-600/20 transition-all cursor-pointer active:scale-95"
               >
                 <ShoppingBag className="w-4 h-4" />
-                <span>Add All Available to Cart</span>
+                <span>{t("wishlistPage.addAllAvailable")}</span>
               </button>
             </div>
           )}
@@ -98,14 +99,14 @@ export default function WishlistPage() {
         {wishlistProducts.length === 0 ? (
           /* Empty State */
           <div className="py-16 text-center">
-            <div className="w-20 h-20 rounded-3xl bg-rose-50 text-rose-500 flex items-center justify-center mx-auto mb-6 shadow-inner">
+            <div className="w-20 h-20 rounded-3xl bg-rose-50 dark:bg-rose-950/40 text-rose-500 flex items-center justify-center mx-auto mb-6 shadow-inner">
               <Heart className="w-10 h-10" />
             </div>
-            <h2 className="text-xl sm:text-2xl font-black text-slate-900">
-              Your Wishlist is Empty
+            <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">
+              {t("wishlistPage.emptyTitle")}
             </h2>
-            <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto mt-2 leading-relaxed">
-              Explore our latest laptops, OLED monitors, RTX gaming rigs, and accessories. Click the heart icon on any device to save it here for later.
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto mt-2 leading-relaxed">
+              {t("wishlistPage.emptyDesc")}
             </p>
 
             <div className="flex items-center justify-center gap-3 mt-8 flex-wrap">
@@ -114,22 +115,22 @@ export default function WishlistPage() {
                 className="inline-flex items-center gap-2 px-5 h-11 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors"
               >
                 <Cpu className="w-4 h-4" />
-                <span>Browse Laptops</span>
+                <span>{t("wishlistPage.browseLaptops")}</span>
               </Link>
               <Link
                 to="/products"
-                className="inline-flex items-center gap-2 px-5 h-11 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold transition-colors"
+                className="inline-flex items-center gap-2 px-5 h-11 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs font-bold transition-colors"
               >
-                <span>View Full Catalog</span>
-                <ArrowRight className="w-4 h-4" />
+                <span>{t("wishlistPage.viewFullCatalog")}</span>
+                <ArrowRight className={`w-4 h-4 ${isRTL ? "rotate-180" : ""}`} />
               </Link>
             </div>
 
             {/* Popular Gear Preview */}
-            <div className="mt-16 pt-12 border-t border-slate-200 text-left">
-              <h3 className="text-base font-black text-slate-900 mb-6 flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-indigo-600" />
-                <span>Trending Hardware In Egypt Right Now</span>
+            <div className="mt-16 pt-12 border-t border-slate-200 dark:border-slate-800 text-start">
+              <h3 className="text-base font-black text-slate-900 dark:text-white mb-6 flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                <span>{t("wishlistPage.trendingTitle")}</span>
               </h3>
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
                 {products.slice(0, 4).map((item) => (
@@ -142,29 +143,29 @@ export default function WishlistPage() {
           /* Wishlist Content */
           <div className="py-8">
             {/* Top Summary Ticker */}
-            <div className="mb-6 p-4 rounded-2xl bg-white border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="mb-6 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-black text-sm">
+                <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-black text-sm">
                   {wishlistProducts.length}
                 </div>
                 <div>
-                  <div className="text-xs font-semibold text-slate-500">
-                    Total Hardware Value
+                  <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                    {t("wishlistPage.totalValue")}
                   </div>
-                  <div className="text-lg font-black text-slate-900">
-                    {totalValue.toLocaleString()} EGP
+                  <div className="text-lg font-black text-slate-900 dark:text-white">
+                    {totalValue.toLocaleString()} {t("common.egp")}
                   </div>
                 </div>
               </div>
 
-              <div className="flex items-center gap-6 text-xs text-slate-600">
+              <div className="flex items-center gap-6 text-xs text-slate-600 dark:text-slate-300">
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                  <span>Official Agent Warranty</span>
+                  <span>{t("wishlistPage.agentWarranty")}</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Truck className="w-4 h-4 text-indigo-600" />
-                  <span>Inspect Before Payment</span>
+                  <Truck className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                  <span>{t("home.deliverySub")}</span>
                 </div>
               </div>
             </div>
@@ -181,19 +182,19 @@ export default function WishlistPage() {
                 return (
                   <div
                     key={product.id}
-                    className="relative flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all duration-300 hover:shadow-md hover:border-indigo-300"
+                    className="relative flex flex-col rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm transition-all duration-300 hover:shadow-md hover:border-indigo-300"
                   >
                     {/* Top actions */}
                     <div className="flex items-center justify-between gap-2 mb-3">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-md">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 px-2.5 py-1 rounded-md">
                         {product.brandName}
                       </span>
                       <button
                         type="button"
                         onClick={() => toggleWishlist(product.id)}
                         className="text-slate-400 hover:text-rose-500 transition-colors p-1 rounded-lg hover:bg-rose-50 cursor-pointer"
-                        title="Remove from Wishlist"
-                        aria-label="Remove item"
+                        title={t("wishlistDrawer.removeWishlist")}
+                        aria-label={t("wishlistDrawer.removeWishlist")}
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -204,50 +205,50 @@ export default function WishlistPage() {
                       to={`/products/${product.id}`}
                       className="group flex flex-col items-center text-center mb-4"
                     >
-                      <div className="w-full aspect-video rounded-xl bg-slate-50 flex items-center justify-center p-3 mb-3 overflow-hidden">
+                      <div className="w-full aspect-video rounded-xl bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-3 mb-3 overflow-hidden">
                         <img
                           src={img}
                           alt={product.name}
                           className="max-h-full max-w-full object-contain transition-transform duration-500 group-hover:scale-105"
                         />
                       </div>
-                      <h3 className="font-bold text-slate-900 group-hover:text-indigo-600 text-sm line-clamp-2 transition-colors">
+                      <h3 className="font-bold text-slate-900 dark:text-white group-hover:text-indigo-600 text-sm line-clamp-2 transition-colors">
                         {product.name}
                       </h3>
-                      <p className="text-xs text-slate-500 mt-1">
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                         SKU: {product.sku}
                       </p>
                     </Link>
 
                     {/* Stock Status */}
-                    <div className="flex items-center justify-between text-xs mb-4 pt-3 border-t border-slate-100">
-                      <span className="text-slate-500">Availability:</span>
+                    <div className="flex items-center justify-between text-xs mb-4 pt-3 border-t border-slate-100 dark:border-slate-800/80">
+                      <span className="text-slate-500 dark:text-slate-400">{t("compare.availability")}:</span>
                       {product.inStock ? (
                         <span className="inline-flex items-center gap-1 font-bold text-emerald-600">
                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                          In Stock ({product.stockQuantity} units)
+                          {t("compare.inStockUnits", { count: product.stockQuantity })}
                         </span>
                       ) : (
-                        <span className="font-bold text-rose-500">Out of Stock</span>
+                        <span className="font-bold text-rose-500">{t("common.outOfStock")}</span>
                       )}
                     </div>
 
                     {/* Price and Cart Action */}
-                    <div className="mt-auto pt-3 border-t border-slate-100">
+                    <div className="mt-auto pt-3 border-t border-slate-100 dark:border-slate-800/80">
                       <div className="flex items-baseline justify-between mb-4">
                         <div>
-                          <div className="text-lg font-black text-slate-900">
-                            {product.finalPrice.toLocaleString()} EGP
+                          <div className="text-lg font-black text-slate-900 dark:text-white">
+                            {product.finalPrice.toLocaleString()} {t("common.egp")}
                           </div>
                           {product.discountPrice && (
                             <div className="text-xs text-slate-400 line-through">
-                              {product.price.toLocaleString()} EGP
+                              {product.price.toLocaleString()} {t("common.egp")}
                             </div>
                           )}
                         </div>
                         {product.discountPrice && (
-                          <span className="text-xs font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded">
-                            Save {(product.price - product.discountPrice).toLocaleString()} EGP
+                          <span className="text-xs font-bold text-rose-600 bg-rose-50 dark:bg-rose-950/40 px-2 py-0.5 rounded">
+                            {t("compare.saveAmount", { amount: (product.price - product.discountPrice).toLocaleString() })}
                           </span>
                         )}
                       </div>
@@ -263,20 +264,20 @@ export default function WishlistPage() {
                           className={`flex items-center justify-center gap-2 h-10 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                             product.inStock
                               ? "bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm active:scale-95"
-                              : "bg-slate-100 text-slate-400 cursor-not-allowed"
+                              : "bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-not-allowed"
                           }`}
                         >
                           <ShoppingBag className="w-3.5 h-3.5" />
-                          <span>Add to Cart</span>
+                          <span>{t("wishlistDrawer.addToCart")}</span>
                         </button>
 
                         <button
                           type="button"
                           onClick={() => sendDirectWhatsApp(product)}
-                          className="flex items-center justify-center gap-1.5 h-10 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition-colors cursor-pointer"
+                          className="flex items-center justify-center gap-1.5 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition-colors cursor-pointer"
                         >
                           <MessageSquare className="w-3.5 h-3.5" />
-                          <span>Inquire VIP</span>
+                          <span>{t("wishlistPage.inquireVip")}</span>
                         </button>
                       </div>
                     </div>

@@ -2,6 +2,7 @@ import { useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { Search, X, ArrowRight, Sparkles } from "lucide-react";
 import { useShop } from "../../context/ShopContext";
+import { useLanguage } from "../../context/LanguageContext";
 
 const POPULAR_TAGS = [
   "OLED Laptop",
@@ -16,6 +17,7 @@ const POPULAR_TAGS = [
 
 export default function SearchModal() {
   const { products, isSearchOpen, setIsSearchOpen, openQuickViewById } = useShop();
+  const { t, isRTL } = useLanguage();
   const [query, setQuery] = useState("");
   const navigate = useNavigate();
 
@@ -52,7 +54,7 @@ export default function SearchModal() {
           <Search className="w-5 h-5 text-indigo-400 shrink-0" />
           <input
             type="search"
-            placeholder="Search laptops, smartphones, processors, monitors..."
+            placeholder={t("searchModal.placeholder")}
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -67,7 +69,7 @@ export default function SearchModal() {
             type="button"
             onClick={() => setIsSearchOpen(false)}
             className="w-9 h-9 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer"
-            aria-label="Close search"
+            aria-label={t("searchModal.close")}
           >
             <X className="w-5 h-5" />
           </button>
@@ -77,7 +79,7 @@ export default function SearchModal() {
         <div className="py-3 flex items-center gap-2 flex-wrap text-xs">
           <span className="text-slate-400 font-semibold flex items-center gap-1">
             <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
-            <span>Popular:</span>
+            <span>{t("searchModal.popular")}</span>
           </span>
           {POPULAR_TAGS.map((tag) => (
             <button
@@ -97,7 +99,7 @@ export default function SearchModal() {
         <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[50vh] overflow-y-auto">
           {query.trim() && filtered.length === 0 ? (
             <div className="col-span-full py-8 text-center text-slate-400 text-sm">
-              No electronic products found matching "{query}"
+              {t("searchModal.noResults", { query })}
             </div>
           ) : (
             filtered.slice(0, 6).map((p) => (
@@ -109,7 +111,7 @@ export default function SearchModal() {
                   setIsSearchOpen(false);
                 }}
               >
-                <div className="w-14 h-14 rounded-xl overflow-hidden bg-white p-1 shrink-0 flex items-center justify-center">
+                <div className="w-14 h-14 rounded-xl overflow-hidden bg-white dark:bg-slate-900 p-1 shrink-0 flex items-center justify-center">
                   <img
                     src={p.primaryImageUrl || "https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=300&auto=format&fit=crop&q=80"}
                     alt={p.name}
@@ -122,7 +124,7 @@ export default function SearchModal() {
                   </h4>
                   <div className="flex items-center justify-between text-xs mt-1">
                     <span className="font-extrabold text-indigo-400">
-                      {p.finalPrice.toLocaleString()} EGP
+                      {p.finalPrice.toLocaleString()} {t("common.egp")}
                     </span>
                     <span className="text-slate-400 text-[10px]">
                       {p.brandName}
@@ -142,8 +144,8 @@ export default function SearchModal() {
               onClick={() => handleFullSearch(query)}
               className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-400 hover:text-indigo-300 transition-colors cursor-pointer"
             >
-              <span>View all matching results in Products Catalog</span>
-              <ArrowRight className="w-4 h-4" />
+              <span>{t("searchModal.viewAll")}</span>
+              <ArrowRight className={`w-4 h-4 ${isRTL ? "rotate-180" : ""}`} />
             </button>
           </div>
         )}

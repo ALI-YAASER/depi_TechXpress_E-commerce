@@ -11,7 +11,7 @@ import CheckoutModal from "../common/CheckoutModal";
 
 export default function MainLayout() {
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900 selection:bg-indigo-500 selection:text-white">
+    <div className="flex min-h-screen flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 selection:bg-indigo-500 selection:text-white transition-colors duration-200">
       <Navbar />
 
       <main className="flex-1">

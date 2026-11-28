@@ -12,6 +12,7 @@ import {
   MessageSquare
 } from "lucide-react";
 import { useShop } from "../../context/ShopContext";
+import { useLanguage } from "../../context/LanguageContext";
 
 export default function ComparePage() {
   const {
@@ -24,6 +25,7 @@ export default function ComparePage() {
     sendDirectWhatsApp
   } = useShop();
 
+  const { t, isRTL } = useLanguage();
   const [highlightDiffs, setHighlightDiffs] = useState(false);
 
   // Get compared products
@@ -33,21 +35,17 @@ export default function ComparePage() {
 
   // Quick preset matchup loader
   const loadMatchup = (ids: number[]) => {
-    // Clear existing
     compareList.forEach((id) => toggleCompare(id));
-    // Add new
     ids.forEach((id) => toggleCompare(id));
   };
 
   // Collect all unique specification names across all compared devices
   const allSpecNames = useMemo(() => {
     const set = new Set<string>();
-    // Default standard specs to show first
     const prioritySpecs = ["Processor", "RAM", "Storage", "Display", "Graphics", "Battery", "Weight", "Operating System", "Warranty"];
     prioritySpecs.forEach((s) => set.add(s));
 
     comparedProducts.forEach((p) => {
-      // If product has specifications array (e.g. from mock or details)
       if ("specifications" in p && Array.isArray((p as any).specifications)) {
         (p as any).specifications.forEach((spec: { name: string; value: string }) => {
           set.add(spec.name);
@@ -68,7 +66,6 @@ export default function ComparePage() {
       if (match) return match.value;
     }
 
-    // Fallbacks based on category/name if not directly in spec list
     const lowerName = product.name.toLowerCase();
     if (specKey.toLowerCase().includes("processor") || specKey.toLowerCase().includes("cpu")) {
       if (lowerName.includes("m3 max")) return "Apple M3 Max (16-core CPU, 40-core GPU)";
@@ -128,7 +125,6 @@ export default function ComparePage() {
     return "—";
   };
 
-  // Determine if all compared products have different values for this spec
   const isRowDifferent = (specKey: string): boolean => {
     if (comparedProducts.length < 2) return false;
     const firstVal = getProductSpec(comparedProducts[0], specKey);
@@ -136,29 +132,29 @@ export default function ComparePage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 py-8 sm:py-12">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 py-8 sm:py-12">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Breadcrumb */}
-        <nav className="flex items-center gap-2 text-xs text-slate-500 mb-6">
+        <nav className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mb-6">
           <Link to="/" className="hover:text-indigo-600 transition-colors">
-            Home
+            {t("common.home")}
           </Link>
           <span>/</span>
-          <span className="text-slate-900 font-semibold">Device Comparison</span>
+          <span className="text-slate-900 dark:text-white font-semibold">{t("compare.breadcrumb")}</span>
         </nav>
 
         {/* Page Header */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-8 border-b border-slate-200">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-8 border-b border-slate-200 dark:border-slate-800">
           <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-bold mb-2">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-bold mb-2">
               <Scale className="w-3.5 h-3.5" />
-              <span>Side-by-Side Spec Matrix</span>
+              <span>{t("compare.badge")}</span>
             </div>
-            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black text-slate-900 tracking-tight">
-              Compare Technical Specifications
+            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black text-slate-900 dark:text-white tracking-tight">
+              {t("compare.title")}
             </h1>
-            <p className="text-xs sm:text-sm text-slate-500 mt-1">
-              Compare CPU, RAM, display technology, graphics, battery, and pricing across up to 4 devices.
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+              {t("compare.subtitle")}
             </p>
           </div>
 
@@ -170,18 +166,18 @@ export default function ComparePage() {
                 className={`inline-flex items-center gap-2 px-4 h-11 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
                   highlightDiffs
                     ? "bg-amber-500 border-amber-600 text-white shadow-sm"
-                    : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+                    : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
                 }`}
               >
-                <span>{highlightDiffs ? "Highlighting Differences" : "Highlight Differences"}</span>
+                <span>{highlightDiffs ? t("compare.highlightingDiffs") : t("compare.highlightDiffs")}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => compareList.forEach((id) => toggleCompare(id))}
-                className="inline-flex items-center gap-1.5 px-4 h-11 rounded-xl border border-slate-200 bg-white text-slate-600 hover:text-rose-600 hover:border-rose-200 text-xs font-bold transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 h-11 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:text-rose-600 hover:border-rose-200 text-xs font-bold transition-colors cursor-pointer"
               >
-                <span>Clear All</span>
+                <span>{t("compare.clearAll")}</span>
               </button>
             </div>
           )}
@@ -190,44 +186,44 @@ export default function ComparePage() {
         {comparedProducts.length === 0 ? (
           /* Empty State */
           <div className="py-16 text-center">
-            <div className="w-20 h-20 rounded-3xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto mb-6 shadow-inner">
+            <div className="w-20 h-20 rounded-3xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mx-auto mb-6 shadow-inner">
               <Scale className="w-10 h-10" />
             </div>
-            <h2 className="text-xl sm:text-2xl font-black text-slate-900">
-              No Devices Selected for Comparison
+            <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">
+              {t("compare.emptyTitle")}
             </h2>
-            <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto mt-2 leading-relaxed">
-              Select up to 4 devices to compare silicon architectures, benchmarks, display panels, and official warranty terms side by side.
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto mt-2 leading-relaxed">
+              {t("compare.emptyDesc")}
             </p>
 
             {/* Popular Curated Matchups */}
             <div className="mt-12 max-w-2xl mx-auto">
               <h3 className="text-xs font-extrabold text-slate-400 uppercase tracking-wider mb-4">
-                Or Load a Popular Head-to-Head Matchup:
+                {t("compare.orLoadMatchup")}
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <button
                   type="button"
                   onClick={() => loadMatchup([1, 2])}
-                  className="p-4 rounded-2xl border border-slate-200 bg-white hover:border-indigo-400 hover:shadow-md transition-all text-left group cursor-pointer"
+                  className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-400 hover:shadow-md transition-all text-start group cursor-pointer"
                 >
-                  <div className="text-xs font-bold text-indigo-600 mb-1">Creator Flagships</div>
-                  <div className="text-sm font-black text-slate-900 group-hover:text-indigo-600">
+                  <div className="text-xs font-bold text-indigo-600 dark:text-indigo-400 mb-1">{t("compare.creatorFlagships")}</div>
+                  <div className="text-sm font-black text-slate-900 dark:text-white group-hover:text-indigo-600">
                     Dell XPS 15 OLED vs MacBook Pro M3 Max
                   </div>
-                  <div className="text-[11px] text-slate-500 mt-1">Windows RTX Studio vs Apple Silicon M3</div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Windows RTX Studio vs Apple Silicon M3</div>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => loadMatchup([3, 4])}
-                  className="p-4 rounded-2xl border border-slate-200 bg-white hover:border-indigo-400 hover:shadow-md transition-all text-left group cursor-pointer"
+                  className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-400 hover:shadow-md transition-all text-start group cursor-pointer"
                 >
-                  <div className="text-xs font-bold text-indigo-600 mb-1">Mobile Titans</div>
-                  <div className="text-sm font-black text-slate-900 group-hover:text-indigo-600">
+                  <div className="text-xs font-bold text-indigo-600 dark:text-indigo-400 mb-1">{t("compare.mobileTitans")}</div>
+                  <div className="text-sm font-black text-slate-900 dark:text-white group-hover:text-indigo-600">
                     Galaxy S24 Ultra vs iPhone 16 Pro Max
                   </div>
-                  <div className="text-[11px] text-slate-500 mt-1">Snapdragon 8 Gen 3 vs Apple A18 Pro</div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Snapdragon 8 Gen 3 vs Apple A18 Pro</div>
                 </button>
               </div>
             </div>
@@ -237,20 +233,20 @@ export default function ComparePage() {
                 to="/products"
                 className="inline-flex items-center gap-2 px-6 h-11 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-md shadow-indigo-600/20 transition-all"
               >
-                <span>Browse Products Catalog</span>
-                <ArrowRight className="w-4 h-4" />
+                <span>{t("compare.browseCatalog")}</span>
+                <ArrowRight className={`w-4 h-4 ${isRTL ? "rotate-180" : ""}`} />
               </Link>
             </div>
           </div>
         ) : (
           /* Active Comparison Table */
           <div className="py-8">
-            <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-              <table className="w-full text-left border-collapse min-w-[700px]">
+            <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm">
+              <table className="w-full text-start border-collapse min-w-[700px]">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50/70">
+                  <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/70">
                     <th className="p-4 sm:p-6 w-48 text-xs font-bold text-slate-400 uppercase tracking-wider align-top">
-                      Hardware Overview
+                      {t("compare.hardwareOverview")}
                     </th>
                     {comparedProducts.map((p) => {
                       const img =
@@ -262,18 +258,18 @@ export default function ComparePage() {
                       return (
                         <th
                           key={p.id}
-                          className="p-4 sm:p-6 align-top w-72 min-w-[240px] border-l border-slate-100"
+                          className="p-4 sm:p-6 align-top w-72 min-w-[240px] border-s border-slate-100 dark:border-slate-800/80"
                         >
                           <div className="flex flex-col h-full">
                             <div className="flex items-center justify-between mb-2">
-                              <span className="text-[11px] font-extrabold uppercase text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded">
+                              <span className="text-[11px] font-extrabold uppercase text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 px-2 py-0.5 rounded">
                                 {p.brandName}
                               </span>
                               <button
                                 type="button"
                                 onClick={() => toggleCompare(p.id)}
-                                className="text-slate-400 hover:text-rose-500 p-1 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
-                                title="Remove from comparison"
+                                className="text-slate-400 hover:text-rose-500 p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                                title={t("productCard.removeComparison")}
                               >
                                 <X className="w-4 h-4" />
                               </button>
@@ -283,21 +279,21 @@ export default function ComparePage() {
                               to={`/products/${p.id}`}
                               className="group block mb-3"
                             >
-                              <div className="w-full h-36 rounded-xl bg-slate-50 flex items-center justify-center p-2 mb-2 overflow-hidden">
+                              <div className="w-full h-36 rounded-xl bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-2 mb-2 overflow-hidden">
                                 <img
                                   src={img}
                                   alt={p.name}
                                   className="max-h-full max-w-full object-contain transition-transform duration-500 group-hover:scale-105"
                                 />
                               </div>
-                              <h3 className="font-bold text-slate-900 group-hover:text-indigo-600 text-sm line-clamp-2 transition-colors">
+                              <h3 className="font-bold text-slate-900 dark:text-white group-hover:text-indigo-600 text-sm line-clamp-2 transition-colors">
                                 {p.name}
                               </h3>
                             </Link>
 
                             <div className="mt-auto pt-3">
-                              <div className="text-base font-black text-slate-900 mb-3">
-                                {p.finalPrice.toLocaleString()} EGP
+                              <div className="text-base font-black text-slate-900 dark:text-white mb-3">
+                                {p.finalPrice.toLocaleString()} {t("common.egp")}
                               </div>
 
                               <div className="flex flex-col gap-2">
@@ -310,7 +306,7 @@ export default function ComparePage() {
                                   className="flex items-center justify-center gap-1.5 h-9 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-sm cursor-pointer"
                                 >
                                   <ShoppingBag className="w-3.5 h-3.5" />
-                                  <span>Add to Cart</span>
+                                  <span>{t("wishlistDrawer.addToCart")}</span>
                                 </button>
 
                                 <button
@@ -318,7 +314,7 @@ export default function ComparePage() {
                                   onClick={() => openCheckoutWithProduct(p)}
                                   className="flex items-center justify-center h-9 rounded-xl bg-slate-900 hover:bg-black text-white text-xs font-bold transition-colors cursor-pointer"
                                 >
-                                  <span>Buy Now (COD)</span>
+                                  <span>{t("quickView.buyNow")}</span>
                                 </button>
                               </div>
                             </div>
@@ -329,62 +325,62 @@ export default function ComparePage() {
 
                     {/* Slot to add another product if < 4 */}
                     {comparedProducts.length < 4 && (
-                      <th className="p-6 align-middle text-center border-l border-slate-100 w-64 bg-slate-50/40">
+                      <th className="p-6 align-middle text-center border-s border-slate-100 dark:border-slate-800/80 w-64 bg-slate-50/40 dark:bg-slate-800/40">
                         <Link
                           to="/products"
-                          className="flex flex-col items-center justify-center border-2 border-dashed border-slate-300 hover:border-indigo-500 rounded-2xl p-8 text-slate-500 hover:text-indigo-600 transition-all group"
+                          className="flex flex-col items-center justify-center border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-indigo-500 rounded-2xl p-8 text-slate-500 dark:text-slate-400 hover:text-indigo-600 transition-all group"
                         >
-                          <div className="w-10 h-10 rounded-full bg-white shadow-sm flex items-center justify-center mb-2 group-hover:bg-indigo-50">
-                            <Plus className="w-5 h-5 text-indigo-600" />
+                          <div className="w-10 h-10 rounded-full bg-white dark:bg-slate-900 shadow-sm flex items-center justify-center mb-2 group-hover:bg-indigo-50">
+                            <Plus className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
                           </div>
-                          <span className="text-xs font-bold">Add Another Device</span>
-                          <span className="text-[10px] text-slate-400 mt-1">Up to {4 - comparedProducts.length} more</span>
+                          <span className="text-xs font-bold">{t("compare.addAnother")}</span>
+                          <span className="text-[10px] text-slate-400 mt-1">{t("compare.upToMore", { count: 4 - comparedProducts.length })}</span>
                         </Link>
                       </th>
                     )}
                   </tr>
                 </thead>
 
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {/* Stock status row */}
-                  <tr className="bg-white">
-                    <td className="p-4 sm:p-5 text-xs font-bold text-slate-700 bg-slate-50/50">
-                      Availability
+                  <tr className="bg-white dark:bg-slate-900">
+                    <td className="p-4 sm:p-5 text-xs font-bold text-slate-700 dark:text-slate-200 bg-slate-50/50 dark:bg-slate-800/50">
+                      {t("compare.availability")}
                     </td>
                     {comparedProducts.map((p) => (
-                      <td key={p.id} className="p-4 sm:p-5 text-xs border-l border-slate-100">
+                      <td key={p.id} className="p-4 sm:p-5 text-xs border-s border-slate-100 dark:border-slate-800/80">
                         {p.inStock ? (
                           <span className="inline-flex items-center gap-1.5 text-emerald-600 font-bold">
                             <CheckCircle2 className="w-4 h-4" />
-                            <span>In Stock ({p.stockQuantity} units)</span>
+                            <span>{t("compare.inStockUnits", { count: p.stockQuantity })}</span>
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1.5 text-rose-500 font-bold">
                             <AlertCircle className="w-4 h-4" />
-                            <span>Out of Stock</span>
+                            <span>{t("common.outOfStock")}</span>
                           </span>
                         )}
                       </td>
                     ))}
-                    {comparedProducts.length < 4 && <td className="border-l border-slate-100 bg-slate-50/30" />}
+                    {comparedProducts.length < 4 && <td className="border-s border-slate-100 dark:border-slate-800/80 bg-slate-50/30" />}
                   </tr>
 
                   {/* Pricing row */}
-                  <tr className="bg-white">
-                    <td className="p-4 sm:p-5 text-xs font-bold text-slate-700 bg-slate-50/50">
-                      Official Price (EGP)
+                  <tr className="bg-white dark:bg-slate-900">
+                    <td className="p-4 sm:p-5 text-xs font-bold text-slate-700 dark:text-slate-200 bg-slate-50/50 dark:bg-slate-800/50">
+                      {t("compare.officialPrice")}
                     </td>
                     {comparedProducts.map((p) => (
-                      <td key={p.id} className="p-4 sm:p-5 text-xs border-l border-slate-100 font-extrabold text-slate-900">
-                        <div>{p.finalPrice.toLocaleString()} EGP</div>
+                      <td key={p.id} className="p-4 sm:p-5 text-xs border-s border-slate-100 dark:border-slate-800/80 font-extrabold text-slate-900 dark:text-white">
+                        <div>{p.finalPrice.toLocaleString()} {t("common.egp")}</div>
                         {p.discountPrice && (
                           <div className="text-[11px] text-rose-600 font-semibold">
-                            Save {(p.price - p.discountPrice).toLocaleString()} EGP
+                            {t("compare.saveAmount", { amount: (p.price - p.discountPrice).toLocaleString() })}
                           </div>
                         )}
                       </td>
                     ))}
-                    {comparedProducts.length < 4 && <td className="border-l border-slate-100 bg-slate-50/30" />}
+                    {comparedProducts.length < 4 && <td className="border-s border-slate-100 dark:border-slate-800/80 bg-slate-50/30" />}
                   </tr>
 
                   {/* Technical Specifications Rows */}
@@ -394,52 +390,52 @@ export default function ComparePage() {
                       <tr
                         key={specKey}
                         className={`transition-colors ${
-                          isDiff ? "bg-amber-50/60" : "bg-white hover:bg-slate-50/40"
+                          isDiff ? "bg-amber-50/60 dark:bg-amber-950/40" : "bg-white dark:bg-slate-900 hover:bg-slate-50/40"
                         }`}
                       >
-                        <td className="p-4 sm:p-5 text-xs font-bold text-slate-700 bg-slate-50/50 flex items-center justify-between">
+                        <td className="p-4 sm:p-5 text-xs font-bold text-slate-700 dark:text-slate-200 bg-slate-50/50 dark:bg-slate-800/50 flex items-center justify-between">
                           <span>{specKey}</span>
                           {isDiff && (
                             <span className="text-[10px] font-bold text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded">
-                              Diff
+                              {t("compare.diff")}
                             </span>
                           )}
                         </td>
                         {comparedProducts.map((p) => (
                           <td
                             key={p.id}
-                            className={`p-4 sm:p-5 text-xs leading-relaxed border-l border-slate-100 ${
-                              isDiff ? "font-semibold text-slate-900" : "text-slate-600"
+                            className={`p-4 sm:p-5 text-xs leading-relaxed border-s border-slate-100 dark:border-slate-800/80 ${
+                              isDiff ? "font-semibold text-slate-900 dark:text-white" : "text-slate-600 dark:text-slate-300"
                             }`}
                           >
                             {getProductSpec(p, specKey)}
                           </td>
                         ))}
                         {comparedProducts.length < 4 && (
-                          <td className="border-l border-slate-100 bg-slate-50/30" />
+                          <td className="border-s border-slate-100 dark:border-slate-800/80 bg-slate-50/30" />
                         )}
                       </tr>
                     );
                   })}
 
                   {/* VIP Inquiry row */}
-                  <tr className="bg-white">
-                    <td className="p-4 sm:p-5 text-xs font-bold text-slate-700 bg-slate-50/50">
-                      Direct Tech Consultation
+                  <tr className="bg-white dark:bg-slate-900">
+                    <td className="p-4 sm:p-5 text-xs font-bold text-slate-700 dark:text-slate-200 bg-slate-50/50 dark:bg-slate-800/50">
+                      {t("compare.directConsult")}
                     </td>
                     {comparedProducts.map((p) => (
-                      <td key={p.id} className="p-4 sm:p-5 text-xs border-l border-slate-100">
+                      <td key={p.id} className="p-4 sm:p-5 text-xs border-s border-slate-100 dark:border-slate-800/80">
                         <button
                           type="button"
                           onClick={() => sendDirectWhatsApp(p)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 text-xs font-bold transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 text-xs font-bold transition-colors cursor-pointer"
                         >
                           <MessageSquare className="w-3.5 h-3.5" />
-                          <span>Ask Hardware Engineer</span>
+                          <span>{t("compare.askEngineer")}</span>
                         </button>
                       </td>
                     ))}
-                    {comparedProducts.length < 4 && <td className="border-l border-slate-100 bg-slate-50/30" />}
+                    {comparedProducts.length < 4 && <td className="border-s border-slate-100 dark:border-slate-800/80 bg-slate-50/30" />}
                   </tr>
                 </tbody>
               </table>
@@ -453,19 +449,19 @@ export default function ComparePage() {
                 </div>
                 <div>
                   <h4 className="font-bold text-sm sm:text-base text-white">
-                    100% Genuine Hardware Assured Across Egypt
+                    {t("compare.assuredTitle")}
                   </h4>
                   <p className="text-xs text-slate-300">
-                    All benchmarked devices ship in sealed factory packaging with official manufacturer serial numbers and local agent warranty.
+                    {t("compare.assuredDesc")}
                   </p>
                 </div>
               </div>
               <Link
                 to="/recommendations"
-                className="inline-flex items-center gap-2 px-5 h-11 rounded-xl bg-white text-slate-950 hover:bg-slate-100 text-xs font-bold transition-colors shrink-0"
+                className="inline-flex items-center gap-2 px-5 h-11 rounded-xl bg-white dark:bg-slate-900 text-slate-950 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold transition-colors shrink-0"
               >
-                <span>Try "Find My Device" AI</span>
-                <ArrowRight className="w-4 h-4" />
+                <span>{t("compare.tryFinder")}</span>
+                <ArrowRight className={`w-4 h-4 ${isRTL ? "rotate-180" : ""}`} />
               </Link>
             </div>
           </div>
