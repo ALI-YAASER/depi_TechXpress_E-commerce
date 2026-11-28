@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { useSearchParams, Link } from "react-router-dom";
-import { Search, Filter, RotateCcw, Cpu } from "lucide-react";
+import { Search, Filter, RotateCcw, Cpu, ChevronLeft, ChevronRight } from "lucide-react";
 import { useShop } from "../../context/ShopContext";
 import { useLanguage } from "../../context/LanguageContext";
 import ProductCard from "./ProductCard";
@@ -8,9 +8,12 @@ import { productService } from "../../services/productService";
 import { MOCK_CATEGORIES, MOCK_BRANDS } from "../../services/mockData";
 import type { CategoryDto, BrandDto } from "../../types/product";
 
+const ITEMS_PER_PAGE = 20;
+
 export default function ProductsPage() {
   const { products, isLoadingProducts } = useShop();
-  const { t, isRTL } = useLanguage();
+  const { t, isRTL, language } = useLanguage();
+  const isAr = language === "ar";
   const [searchParams, setSearchParams] = useSearchParams();
 
   // URL query params
@@ -32,6 +35,7 @@ export default function ProductsPage() {
   const [minPrice, setMinPrice] = useState<number | "">("");
   const [maxPrice, setMaxPrice] = useState<number | "">("");
   const [showMobileFilters, setShowMobileFilters] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
 
   const [categories, setCategories] = useState<CategoryDto[]>(MOCK_CATEGORIES);
   const [brands, setBrands] = useState<BrandDto[]>(MOCK_BRANDS);
@@ -129,7 +133,22 @@ export default function ProductsPage() {
     setInStockOnly(false);
     setMinPrice("");
     setMaxPrice("");
+    setCurrentPage(1);
     setSearchParams({});
+  };
+
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / ITEMS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
+
+  const paginatedProducts = useMemo(() => {
+    const start = (safePage - 1) * ITEMS_PER_PAGE;
+    return filteredProducts.slice(start, start + ITEMS_PER_PAGE);
+  }, [filteredProducts, safePage]);
+
+  const goToPage = (page: number) => {
+    const clamped = Math.max(1, Math.min(page, totalPages));
+    setCurrentPage(clamped);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const hasActiveFilters =
@@ -396,11 +415,62 @@ export default function ProductsPage() {
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6">
-            {filteredProducts.map((p) => (
-              <ProductCard key={p.id} product={p} />
-            ))}
-          </div>
+          <>
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6">
+              {paginatedProducts.map((p) => (
+                <ProductCard key={p.id} product={p} />
+              ))}
+            </div>
+
+            {totalPages > 1 && (
+              <div className="mt-10 flex flex-col sm:flex-row items-center justify-between gap-4 pt-6 border-t border-slate-200 dark:border-slate-800">
+                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  {isAr
+                    ? `صفحة ${safePage} من ${totalPages} (${filteredProducts.length} منتج)`
+                    : `Page ${safePage} of ${totalPages} (${filteredProducts.length} products)`}
+                </span>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => goToPage(safePage - 1)}
+                    disabled={safePage <= 1}
+                    aria-label={isAr ? "السابق" : "Previous"}
+                    className="inline-flex items-center gap-1 px-3 h-9 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
+                  >
+                    {isRTL ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+                    <span>{isAr ? "السابق" : "Prev"}</span>
+                  </button>
+
+                  {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
+                    <button
+                      key={pageNum}
+                      type="button"
+                      onClick={() => goToPage(pageNum)}
+                      className={`w-9 h-9 rounded-xl text-xs font-extrabold transition-colors cursor-pointer ${
+                        pageNum === safePage
+                          ? "bg-indigo-600 text-white shadow-sm"
+                          : "border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                      }`}
+                    >
+                      {pageNum}
+                    </button>
+                  ))}
+
+                  <button
+                    type="button"
+                    onClick={() => goToPage(safePage + 1)}
+                    disabled={safePage >= totalPages}
+                    aria-label={isAr ? "التالي" : "Next"}
+                    className="inline-flex items-center gap-1 px-3 h-9 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
+                  >
+                    <span>{isAr ? "التالي" : "Next"}</span>
+                    {isRTL ? <ChevronLeft className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
         )}
       </main>
     </div>
