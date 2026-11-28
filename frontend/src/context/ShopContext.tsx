@@ -165,7 +165,20 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const refreshProducts = useCallback(async () => {
     setIsLoadingProducts(true);
     try {
-      const res = await productService.getProducts({ pageSize: 50 });
+      const firstPage = await productService.getProducts({ page: 1, pageSize: 50 });
+      let allItems = [...firstPage.items];
+      const totalPages = Math.ceil(firstPage.totalCount / 50);
+      if (totalPages > 1) {
+        const rest = await Promise.all(
+          Array.from({ length: totalPages - 1 }, (_, idx) =>
+            productService.getProducts({ page: idx + 2, pageSize: 50 })
+          )
+        );
+        rest.forEach((r) => {
+          allItems = allItems.concat(r.items);
+        });
+      }
+      const res = { items: allItems };
       setProducts(res.items);
     } finally {
       setIsLoadingProducts(false);
