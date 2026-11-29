@@ -28,6 +28,27 @@ const INSTAPAY_HANDLE = "techxpress@instapay";
 const TRANSFER_PHONE = "01065712366";
 const WHATSAPP_NUMBER = "201065712366";
 
+function formatStripeError(
+  error: { code?: string; message?: string },
+  isAr: boolean
+): string {
+  const rawMsg = (error.message || "").toLowerCase();
+  const isDeclinedOrTestMode =
+    error.code === "card_declined" ||
+    rawMsg.includes("test mode") ||
+    rawMsg.includes("non test card") ||
+    rawMsg.includes("non-test card") ||
+    rawMsg.includes("docs/testing");
+
+  if (isDeclinedOrTestMode) {
+    return isAr
+      ? "تم رفض البطاقة: لا يوجد رصيد كافٍ أو بيانات البطاقة غير صحيحة."
+      : "Your card was declined due to insufficient funds or incorrect card details.";
+  }
+
+  return error.message || (isAr ? "فشلت عملية الدفع." : "Payment failed.");
+}
+
 function StripeCardFields({
   onStripeHandle
 }: {
@@ -61,19 +82,7 @@ function StripeCardFields({
         });
 
         if (result.error) {
-          const rawMsg = (result.error.message || "").toLowerCase();
-          const isDeclinedOrTestMode =
-            result.error.code === "card_declined" ||
-            rawMsg.includes("test mode") ||
-            rawMsg.includes("non test card") ||
-            rawMsg.includes("docs/testing");
-
-          const friendlyMsg = isDeclinedOrTestMode
-            ? isAr
-              ? "تم رفض البطاقة: لا يوجد رصيد كافٍ أو بيانات البطاقة غير صحيحة."
-              : "Your card was declined due to insufficient funds or incorrect card details."
-            : result.error.message || (isAr ? "فشلت عملية الدفع." : "Payment failed.");
-
+          const friendlyMsg = formatStripeError(result.error, isAr);
           setCardError(friendlyMsg);
           throw new Error(friendlyMsg);
         }
@@ -116,7 +125,7 @@ function StripeCardFields({
           <CardNumberElement
             options={elementOptions}
             className="w-full"
-            onChange={(e) => setCardError(e.error ? e.error.message : "")}
+            onChange={(e) => setCardError(e.error ? formatStripeError(e.error, isAr) : "")}
           />
         </div>
       </div>
@@ -130,7 +139,7 @@ function StripeCardFields({
             <CardExpiryElement
               options={elementOptions}
               className="w-full"
-              onChange={(e) => setCardError(e.error ? e.error.message : "")}
+              onChange={(e) => setCardError(e.error ? formatStripeError(e.error, isAr) : "")}
             />
           </div>
         </div>
@@ -143,14 +152,17 @@ function StripeCardFields({
             <CardCvcElement
               options={elementOptions}
               className="w-full"
-              onChange={(e) => setCardError(e.error ? e.error.message : "")}
+              onChange={(e) => setCardError(e.error ? formatStripeError(e.error, isAr) : "")}
             />
           </div>
         </div>
       </div>
 
       {cardError && (
-        <div className="text-[11px] font-semibold text-rose-600 flex items-center gap-1.5">
+        <div
+          dir={isAr ? "rtl" : "ltr"}
+          className="text-[11px] font-semibold text-rose-600 flex items-center gap-1.5"
+        >
           <AlertCircle className="w-3.5 h-3.5 shrink-0" />
           <span>{cardError}</span>
         </div>
