@@ -61,8 +61,21 @@ function StripeCardFields({
         });
 
         if (result.error) {
-          setCardError(result.error.message || "Payment failed.");
-          throw new Error(result.error.message || "Payment failed.");
+          const rawMsg = (result.error.message || "").toLowerCase();
+          const isDeclinedOrTestMode =
+            result.error.code === "card_declined" ||
+            rawMsg.includes("test mode") ||
+            rawMsg.includes("non test card") ||
+            rawMsg.includes("docs/testing");
+
+          const friendlyMsg = isDeclinedOrTestMode
+            ? isAr
+              ? "تم رفض البطاقة: لا يوجد رصيد كافٍ أو بيانات البطاقة غير صحيحة."
+              : "Your card was declined due to insufficient funds or incorrect card details."
+            : result.error.message || (isAr ? "فشلت عملية الدفع." : "Payment failed.");
+
+          setCardError(friendlyMsg);
+          throw new Error(friendlyMsg);
         }
 
         if (!result.paymentIntent || result.paymentIntent.status !== "succeeded") {
@@ -343,7 +356,7 @@ export default function PaymentDetailsPanel({
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-2 text-xs font-extrabold text-indigo-950 dark:text-indigo-200">
           <CreditCard className="w-4 h-4 text-indigo-600 shrink-0" />
-          <span>{isAr ? "بيانات البطاقة البنكية (Stripe Test Mode)" : "Card Details (Stripe Test Mode)"}</span>
+          <span>{isAr ? "بيانات البطاقة البنكية" : "Card Details"}</span>
         </div>
         <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded">
           <Lock className="w-3 h-3" />
@@ -423,11 +436,6 @@ export default function PaymentDetailsPanel({
           )}
         </div>
       )}
-
-      <div className="text-[11px] text-indigo-800/80 dark:text-indigo-200/80 flex items-center justify-between flex-wrap gap-1 pt-1 border-t border-indigo-200/60 dark:border-indigo-900/50">
-        <span>{isAr ? "كارت تجربة مجاني:" : "Free Test Card:"}</span>
-        <span className="font-mono font-bold select-all" dir="ltr">4242 4242 4242 4242 • 12/28 • 123</span>
-      </div>
     </div>
   );
 }
