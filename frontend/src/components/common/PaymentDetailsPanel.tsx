@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Copy, Check, MessageSquare, CreditCard, Lock, AlertCircle, Smartphone, Landmark } from "lucide-react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { Copy, Check, MessageSquare, CreditCard, Lock, AlertCircle, Smartphone, Landmark, LogIn } from "lucide-react";
 import { loadStripe } from "@stripe/stripe-js";
 import {
   Elements,
@@ -10,6 +11,7 @@ import {
   useElements
 } from "@stripe/react-stripe-js";
 import { useLanguage } from "../../context/LanguageContext";
+import { useShop } from "../../context/ShopContext";
 import { orderService } from "../../services/orderService";
 
 export interface StripePaymentHandle {
@@ -151,6 +153,14 @@ export default function PaymentDetailsPanel({
 }: PaymentDetailsPanelProps) {
   const { language } = useLanguage();
   const isAr = language === "ar";
+  const { isAuthenticated, setIsCheckoutOpen } = useShop();
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const handleGoToLogin = () => {
+    setIsCheckoutOpen(false);
+    navigate("/login", { state: { from: location } });
+  };
 
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [publishableKey, setPublishableKey] = useState<string>(
@@ -340,6 +350,27 @@ export default function PaymentDetailsPanel({
           SSL
         </span>
       </div>
+
+      {!isAuthenticated && (
+        <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-2 text-xs font-bold text-amber-900 dark:text-amber-200">
+            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>
+              {isAr
+                ? "يجب تسجيل الدخول أولاً للدفع عبر Stripe."
+                : "Sign in is required to pay with Stripe."}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={handleGoToLogin}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition-colors cursor-pointer shrink-0"
+          >
+            <LogIn className="w-3.5 h-3.5" />
+            <span>{isAr ? "تسجيل الدخول" : "Sign In"}</span>
+          </button>
+        </div>
+      )}
 
       {stripePromise ? (
         <Elements stripe={stripePromise}>
