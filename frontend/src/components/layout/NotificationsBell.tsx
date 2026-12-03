@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
-import { Bell, CheckCheck } from "lucide-react";
+import { createPortal } from "react-dom";
+import { Bell, CheckCheck, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { enterpriseService, type NotificationItem } from "../../services/enterpriseService";
 import { useShop } from "../../context/ShopContext";
@@ -14,7 +15,7 @@ export default function NotificationsBell() {
   const load = useCallback(async () => {
     if (!isAuthenticated) return;
     try {
-      const feed = await enterpriseService.getNotifications(20);
+      const feed = await enterpriseService.getNotifications(25);
       setUnreadCount(feed.unreadCount);
       setItems(feed.items);
     } catch {
@@ -47,12 +48,12 @@ export default function NotificationsBell() {
   };
 
   return (
-    <div className="relative">
+    <>
       <button
         type="button"
         onClick={() => {
-          setOpen((v) => !v);
-          if (!open) void load();
+          setOpen(true);
+          void load();
         }}
         className="relative flex items-center justify-center w-9 h-9 rounded-full bg-white/5 hover:bg-white/15 border border-white/10 text-slate-200 transition-colors cursor-pointer"
         aria-label="Notifications"
@@ -66,45 +67,77 @@ export default function NotificationsBell() {
         )}
       </button>
 
-      {open && (
-        <div className="absolute right-0 mt-2 w-80 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl z-50 text-slate-900 dark:text-slate-100 overflow-hidden">
-          <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-slate-800">
-            <span className="font-black text-xs">Notifications ({unreadCount})</span>
-            {unreadCount > 0 && (
-              <button
-                type="button"
-                onClick={handleMarkAll}
-                className="text-[11px] font-bold text-indigo-600 hover:underline inline-flex items-center gap-1 cursor-pointer"
-              >
-                <CheckCheck className="w-3.5 h-3.5" /> Mark all read
-              </button>
-            )}
-          </div>
-          <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
-            {items.length === 0 ? (
-              <div className="p-6 text-center text-xs text-slate-400">No notifications yet.</div>
-            ) : (
-              items.map((n) => (
+      {createPortal(
+        <div
+          className={`fixed inset-0 z-50 transition-opacity duration-300 ${
+            open ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
+          }`}
+          aria-hidden={!open}
+        >
+          <div
+            className="fixed inset-0 bg-black/60 backdrop-blur-sm"
+            onClick={() => setOpen(false)}
+          />
+          <aside
+            className={`fixed inset-y-0 left-0 z-10 w-full max-w-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xl border-r border-slate-200 dark:border-slate-800 flex flex-col transition-transform duration-300 ease-out ${
+              open ? "translate-x-0" : "-translate-x-full"
+            }`}
+          >
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex items-center gap-2">
+                <Bell className="w-4 h-4 text-indigo-600" />
+                <span className="font-black text-sm">Notifications ({unreadCount})</span>
+              </div>
+              <div className="flex items-center gap-3">
+                {unreadCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleMarkAll}
+                    className="text-xs font-bold text-indigo-600 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <CheckCheck className="w-3.5 h-3.5" /> Mark all read
+                  </button>
+                )}
                 <button
-                  key={n.id}
                   type="button"
-                  onClick={() => handleClickItem(n)}
-                  className={`w-full text-start p-3.5 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors cursor-pointer ${
-                    !n.isRead ? "bg-indigo-50/40 dark:bg-indigo-950/20" : ""
-                  }`}
+                  onClick={() => setOpen(false)}
+                  className="w-8 h-8 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
+                  aria-label="Close notifications"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold text-xs">{n.title}</span>
-                    {!n.isRead && <span className="w-2 h-2 rounded-full bg-indigo-600 shrink-0" />}
-                  </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-2">{n.message}</p>
-                  <span className="text-[10px] text-slate-400 mt-1 block">{new Date(n.createdAt).toLocaleString()}</span>
+                  <X className="w-4 h-4" />
                 </button>
-              ))
-            )}
-          </div>
-        </div>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+              {items.length === 0 ? (
+                <div className="p-10 text-center text-xs text-slate-400">No notifications yet.</div>
+              ) : (
+                items.map((n) => (
+                  <button
+                    key={n.id}
+                    type="button"
+                    onClick={() => handleClickItem(n)}
+                    className={`w-full text-start p-4 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors cursor-pointer ${
+                      !n.isRead ? "bg-indigo-50/40 dark:bg-indigo-950/20" : ""
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-xs">{n.title}</span>
+                      {!n.isRead && <span className="w-2 h-2 rounded-full bg-indigo-600 shrink-0" />}
+                    </div>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{n.message}</p>
+                    <span className="text-[10px] text-slate-400 mt-1.5 block">
+                      {new Date(n.createdAt).toLocaleString()}
+                    </span>
+                  </button>
+                ))
+              )}
+            </div>
+          </aside>
+        </div>,
+        document.body
       )}
-    </div>
+    </>
   );
 }
