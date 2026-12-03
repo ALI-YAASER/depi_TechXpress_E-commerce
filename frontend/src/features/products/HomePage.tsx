@@ -13,7 +13,6 @@ import {
 import { useShop } from "../../context/ShopContext";
 import { useLanguage } from "../../context/LanguageContext";
 import ProductCard from "./ProductCard";
-import MarqueeTicker from "../../components/common/MarqueeTicker";
 import GuaranteesSection from "../../components/common/GuaranteesSection";
 import ReviewsSection from "../../components/common/ReviewsSection";
 import TechConciergeSection from "../../components/common/TechConciergeSection";
@@ -166,9 +165,6 @@ export default function HomePage() {
           </div>
         </div>
       </section>
-
-      {/* Marquee Ticker */}
-      <MarqueeTicker />
 
       {/* 1. Category Bento Grid */}
       <section className="py-14 sm:py-20 bg-white dark:bg-slate-900" id="categories">
