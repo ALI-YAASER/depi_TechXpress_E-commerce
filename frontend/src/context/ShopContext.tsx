@@ -4,28 +4,33 @@ import {
   useState,
   useEffect,
   type ReactNode,
-  useCallback
+  useCallback,
 } from "react";
-import type { ProductDetailDto, ProductListItemDto } from "../types/product";
+import type { ProductDetailDto, ProductListItemDto, ProductVariantDto } from "../types/product";
 import type { CartItem, GovernorateShipping } from "../types/cart";
 import { EGYPT_GOVERNORATES } from "../types/cart";
 import type { UserDto } from "../types/auth";
 import { authService } from "../services/authService";
 import { productService } from "../services/productService";
 import { cartService } from "../services/cartService";
+import { orderService } from "../services/orderService";
+import { enterpriseService } from "../services/enterpriseService";
 import { toast } from "sonner";
 
 interface ShopContextType {
-  // Products
   products: ProductListItemDto[];
   isLoadingProducts: boolean;
   refreshProducts: () => Promise<void>;
 
-  // Cart
   cart: CartItem[];
-  addToCart: (product: ProductListItemDto | ProductDetailDto, qty?: number, color?: string) => void;
-  updateCartQty: (productId: number, delta: number) => void;
-  removeFromCart: (productId: number) => void;
+  addToCart: (
+    product: ProductListItemDto | ProductDetailDto,
+    qty?: number,
+    color?: string,
+    variant?: ProductVariantDto | null
+  ) => void;
+  updateCartQty: (productId: number, delta: number, productVariantId?: number | null) => void;
+  removeFromCart: (productId: number, productVariantId?: number | null) => void;
   clearCart: () => void;
   syncCartToBackend: () => Promise<boolean>;
   totalCartCount: number;
@@ -34,18 +39,15 @@ interface ShopContextType {
   shippingFee: number;
   cartTotal: number;
 
-  // Wishlist
   wishlist: number[];
   toggleWishlist: (productId: number) => void;
   isWishlisted: (productId: number) => boolean;
 
-  // Compare
   compareList: number[];
   toggleCompare: (productId: number) => void;
   isComparing: (productId: number) => boolean;
   clearCompare: () => void;
 
-  // Modals & Drawers
   isCartOpen: boolean;
   setIsCartOpen: (open: boolean) => void;
   isWishlistOpen: boolean;
@@ -61,18 +63,17 @@ interface ShopContextType {
   openQuickViewById: (productId: number) => Promise<void>;
   openCheckoutWithProduct: (product: ProductListItemDto | ProductDetailDto) => void;
 
-  // Shipping
+  shippingZones: GovernorateShipping[];
   selectedGov: GovernorateShipping;
   setSelectedGov: (gov: GovernorateShipping) => void;
 
-  // Auth
   user: UserDto | null;
   isAuthenticated: boolean;
   isAdmin: boolean;
+  hasPermission: (permission: string) => boolean;
   logout: () => void;
   refreshUser: () => Promise<void>;
 
-  // Actions
   sendDirectWhatsApp: (product?: ProductListItemDto | ProductDetailDto | null) => void;
 }
 
@@ -82,11 +83,30 @@ const CART_STORAGE_KEY = "techxpress_cart";
 const WISHLIST_STORAGE_KEY = "techxpress_wishlist";
 const COMPARE_STORAGE_KEY = "techxpress_compare";
 
+function mapBackendCart(items: NonNullable<Awaited<ReturnType<typeof cartService.getCart>>>["items"]): CartItem[] {
+  return items.map((i) => ({
+    id: i.id,
+    productId: i.productId,
+    productVariantId: i.productVariantId,
+    variantName: i.variantName,
+    name: i.name,
+    slug: i.slug,
+    sku: i.sku,
+    imageUrl: i.imageUrl,
+    price: i.unitPrice,
+    originalPrice: i.originalPrice,
+    quantity: i.quantity,
+    stockQuantity: i.stockQuantity,
+    isAvailable: i.isAvailable,
+  }));
+}
+
 export function ShopProvider({ children }: { children: ReactNode }) {
   const [products, setProducts] = useState<ProductListItemDto[]>([]);
   const [isLoadingProducts, setIsLoadingProducts] = useState<boolean>(true);
+  const [shippingZones, setShippingZones] = useState<GovernorateShipping[]>(EGYPT_GOVERNORATES);
+  const [selectedGov, setSelectedGov] = useState<GovernorateShipping>(EGYPT_GOVERNORATES[0]);
 
-  // Cart & Wishlist & Compare
   const [cart, setCart] = useState<CartItem[]>(() => {
     try {
       const saved = localStorage.getItem(CART_STORAGE_KEY);
@@ -114,51 +134,70 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     }
   });
 
-  // Modals
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isWishlistOpen, setIsWishlistOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [quickProduct, setQuickProduct] = useState<ProductDetailDto | null>(null);
-
-  // Shipping
-  const [selectedGov, setSelectedGov] = useState<GovernorateShipping>(EGYPT_GOVERNORATES[0]);
-
-  // Auth
   const [user, setUser] = useState<UserDto | null>(() => authService.getStoredUser());
 
   const refreshUser = useCallback(async () => {
-    if (authService.isAuthenticated()) {
-      const me = await authService.getMe();
-      setUser(me);
-      if (me) {
-        // Attempt to fetch backend cart
-        try {
-          const backendCart = await cartService.getCart();
-          if (backendCart && backendCart.items && backendCart.items.length > 0) {
-            setCart(
-              backendCart.items.map((i) => ({
-                id: i.id,
-                productId: i.productId,
-                name: i.name,
-                slug: i.slug,
-                sku: i.sku,
-                imageUrl: i.imageUrl,
-                price: i.unitPrice,
-                originalPrice: i.originalPrice,
-                quantity: i.quantity,
-                stockQuantity: i.stockQuantity,
-                isAvailable: i.isAvailable
-              }))
-            );
-          }
-        } catch {
-          // preserve local cart
+    if (!authService.isAuthenticated()) {
+      setUser(null);
+      return;
+    }
+
+    const me = await authService.getMe();
+    setUser(me);
+    if (!me) return;
+
+    // Merge guest local cart + load authoritative server cart
+    try {
+      let currentLocal: CartItem[] = [];
+      try {
+        const raw = localStorage.getItem(CART_STORAGE_KEY);
+        currentLocal = raw ? JSON.parse(raw) : [];
+      } catch {
+        currentLocal = [];
+      }
+      const unlinked = currentLocal.filter((c) => !c.id);
+      if (unlinked.length > 0) {
+        const merged = await cartService.mergeCart(
+          unlinked.map((c) => ({
+            productId: c.productId,
+            productVariantId: c.productVariantId ?? null,
+            quantity: c.quantity,
+          }))
+        );
+        if (merged?.items) {
+          setCart(mapBackendCart(merged.items));
+        }
+      } else {
+        const backendCart = await cartService.getCart();
+        if (backendCart?.items) {
+          setCart(mapBackendCart(backendCart.items));
         }
       }
-    } else {
-      setUser(null);
+    } catch {
+      // preserve local cart on temporary error
+    }
+
+    // Merge local wishlist + load authoritative server wishlist
+    try {
+      let localWishlist: number[] = [];
+      try {
+        const raw = localStorage.getItem(WISHLIST_STORAGE_KEY);
+        localWishlist = raw ? JSON.parse(raw) : [];
+      } catch {
+        localWishlist = [];
+      }
+      const serverWishlist = localWishlist.length > 0
+        ? await enterpriseService.mergeWishlist(localWishlist)
+        : await enterpriseService.getWishlist();
+      setWishlist(serverWishlist.map((p) => p.id));
+    } catch {
+      // ignore wishlist sync failure
     }
   }, []);
 
@@ -178,29 +217,53 @@ export function ShopProvider({ children }: { children: ReactNode }) {
           allItems = allItems.concat(r.items);
         });
       }
-      const res = { items: allItems };
-      setProducts(res.items);
+      setProducts(allItems);
+    } catch {
+      setProducts([]);
     } finally {
       setIsLoadingProducts(false);
     }
   }, []);
 
   useEffect(() => {
+    const onUnauthorized = () => {
+      setUser(null);
+    };
+    window.addEventListener("techxpress:unauthorized", onUnauthorized);
+    return () => window.removeEventListener("techxpress:unauthorized", onUnauthorized);
+  }, []);
+
+  useEffect(() => {
     let active = true;
     void (async () => {
       await Promise.resolve();
-      if (active) {
-        void refreshProducts();
-        void refreshUser();
+      if (!active) return;
+      void refreshProducts();
+      void refreshUser();
+      try {
+        const zones = await orderService.getShippingZones();
+        if (active && zones.length > 0) {
+          const mapped: GovernorateShipping[] = zones.map((z) => ({
+            id: z.code.toLowerCase(),
+            zoneId: z.id,
+            name: z.nameEn,
+            nameAr: z.nameAr,
+            shipping: z.cost,
+            freeShippingThreshold: z.freeShippingThreshold,
+            days: z.estimatedDays,
+          }));
+          setShippingZones(mapped);
+          setSelectedGov(mapped[0]);
+        }
+      } catch {
+        // fallback to default EGYPT_GOVERNORATES until API is up
       }
     })();
     return () => {
       active = false;
     };
-
   }, [refreshProducts, refreshUser]);
 
-  // Sync state to localStorage
   useEffect(() => {
     try {
       localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
@@ -225,29 +288,59 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     }
   }, [compareList]);
 
-  // Cart calculations
   const totalCartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
   const cartSubtotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
-  const isFreeShipping = cartSubtotal >= 5000;
+  const threshold = selectedGov.freeShippingThreshold ?? 5000;
+  const isFreeShipping = threshold > 0 && cartSubtotal >= threshold;
   const shippingFee = cart.length === 0 ? 0 : isFreeShipping ? 0 : selectedGov.shipping;
   const cartTotal = cartSubtotal + shippingFee;
 
   const addToCart = (
     product: ProductListItemDto | ProductDetailDto,
     qty = 1,
-    color = ""
+    color = "",
+    variant: ProductVariantDto | null = null
   ) => {
+    const availableStock = variant
+      ? (variant.availableQuantity ?? variant.stockQuantity)
+      : (product.availableQuantity ?? product.stockQuantity);
+    const inStock = variant ? variant.inStock : product.inStock;
+
+    if (!inStock || availableStock <= 0) {
+      toast.error("This product is currently out of stock.");
+      return;
+    }
+
     const img =
       product.primaryImageUrl ||
       product.images?.find((i) => i.isPrimary)?.imageUrl ||
       product.images?.[0]?.imageUrl ||
       "";
 
-    const price = product.finalPrice || product.discountPrice || product.price;
+    const price = variant
+      ? (variant.finalPrice || variant.discountPrice || variant.price)
+      : (product.finalPrice || product.discountPrice || product.price);
+    const originalPrice = variant ? variant.price : product.price;
+    const sku = variant ? variant.sku : product.sku;
+    const variantId = variant?.id ?? null;
+    const variantName = variant?.name ?? (color || null);
+
+    const existing = cart.find(
+      (item) => item.productId === product.id && (item.productVariantId ?? null) === variantId
+    );
+    const nextQty = (existing?.quantity ?? 0) + qty;
+    if (nextQty > 10) {
+      toast.error("You can order at most 10 of the same product.");
+      return;
+    }
+    if (nextQty > availableStock) {
+      toast.error(`Only ${availableStock} left in stock.`);
+      return;
+    }
 
     setCart((prev) => {
       const existingIndex = prev.findIndex(
-        (item) => item.productId === product.id && item.selectedColor === color
+        (item) => item.productId === product.id && (item.productVariantId ?? null) === variantId
       );
       if (existingIndex > -1) {
         const next = [...prev];
@@ -261,39 +354,26 @@ export function ShopProvider({ children }: { children: ReactNode }) {
         ...prev,
         {
           productId: product.id,
+          productVariantId: variantId,
+          variantName,
           name: product.name,
           slug: product.slug,
-          sku: product.sku,
+          sku,
           imageUrl: img || undefined,
           price,
-          originalPrice: product.price,
+          originalPrice,
           quantity: qty,
-          stockQuantity: product.stockQuantity,
-          isAvailable: product.inStock,
+          stockQuantity: availableStock,
+          isAvailable: inStock,
           selectedColor: color,
         },
       ];
     });
 
     if (authService.isAuthenticated()) {
-      cartService.addItem(product.id, qty).then((res) => {
-        if (res && res.items) {
-          setCart(
-            res.items.map((i) => ({
-              id: i.id,
-              productId: i.productId,
-              name: i.name,
-              slug: i.slug,
-              sku: i.sku,
-              imageUrl: i.imageUrl || img || undefined,
-              price: i.unitPrice,
-              originalPrice: i.originalPrice,
-              quantity: i.quantity,
-              stockQuantity: i.stockQuantity,
-              isAvailable: i.isAvailable,
-              selectedColor: color
-            }))
-          );
+      cartService.addItem(product.id, qty, variantId).then((res) => {
+        if (res?.items) {
+          setCart(mapBackendCart(res.items));
         }
       });
     }
@@ -302,41 +382,67 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     setIsCartOpen(true);
   };
 
-  const updateCartQty = (productId: number, delta: number) => {
-    setCart((prev) => {
-      const item = prev.find((i) => i.productId === productId);
-      if (item && authService.isAuthenticated() && item.id) {
-        const nextQty = item.quantity + delta;
-        if (nextQty > 0) {
-          cartService.updateItem(item.id, nextQty);
-        } else {
-          cartService.removeItem(item.id);
-        }
+  const updateCartQty = (productId: number, delta: number, productVariantId?: number | null) => {
+    const item = cart.find(
+      (i) => i.productId === productId && (productVariantId === undefined || (i.productVariantId ?? null) === (productVariantId ?? null))
+    );
+    if (!item) return;
+
+    const nextQty = item.quantity + delta;
+    if (nextQty > 10) {
+      toast.error("You can order at most 10 of the same product.");
+      return;
+    }
+    if (item.stockQuantity !== undefined && nextQty > item.stockQuantity) {
+      toast.error(`Only ${item.stockQuantity} left in stock.`);
+      return;
+    }
+
+    if (authService.isAuthenticated() && item.id) {
+      if (nextQty > 0) {
+        void cartService.updateItem(item.id, nextQty);
+      } else {
+        void cartService.removeItem(item.id);
       }
-      return prev
+    }
+
+    setCart((prev) =>
+      prev
         .map((it) => {
-          if (it.productId === productId) {
-            const nextQty = it.quantity + delta;
+          const match =
+            it.productId === productId &&
+            (productVariantId === undefined || (it.productVariantId ?? null) === (productVariantId ?? null));
+          if (match) {
             return nextQty > 0 ? { ...it, quantity: nextQty } : null;
           }
           return it;
         })
-        .filter((it): it is CartItem => it !== null);
-    });
+        .filter((it): it is CartItem => it !== null)
+    );
   };
 
-  const removeFromCart = (productId: number) => {
-    const item = cart.find((i) => i.productId === productId);
+  const removeFromCart = (productId: number, productVariantId?: number | null) => {
+    const item = cart.find(
+      (i) => i.productId === productId && (productVariantId === undefined || (i.productVariantId ?? null) === (productVariantId ?? null))
+    );
     if (item && authService.isAuthenticated() && item.id) {
-      cartService.removeItem(item.id);
+      void cartService.removeItem(item.id);
     }
-    setCart((prev) => prev.filter((item) => item.productId !== productId));
+    setCart((prev) =>
+      prev.filter(
+        (it) =>
+          !(
+            it.productId === productId &&
+            (productVariantId === undefined || (it.productVariantId ?? null) === (productVariantId ?? null))
+          )
+      )
+    );
     toast.info("Item removed from cart");
   };
 
   const clearCart = () => {
     if (authService.isAuthenticated()) {
-      cartService.clearCart();
+      void cartService.clearCart();
     }
     setCart([]);
   };
@@ -344,11 +450,23 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const syncCartToBackend = async (): Promise<boolean> => {
     if (!authService.isAuthenticated() || cart.length === 0) return true;
     try {
-      const backendCart = await cartService.getCart();
-      if (backendCart && backendCart.items.length === 0) {
-        for (const item of cart) {
-          await cartService.addItem(item.productId, item.quantity);
+      const unlinked = cart.filter((c) => !c.id);
+      if (unlinked.length > 0) {
+        const merged = await cartService.mergeCart(
+          unlinked.map((i) => ({
+            productId: i.productId,
+            productVariantId: i.productVariantId ?? null,
+            quantity: i.quantity,
+          }))
+        );
+        if (merged?.items) {
+          setCart(mapBackendCart(merged.items));
+          return true;
         }
+      }
+      const updated = await cartService.getCart();
+      if (updated?.items) {
+        setCart(mapBackendCart(updated.items));
       }
       return true;
     } catch {
@@ -357,14 +475,14 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   };
 
   const toggleWishlist = (productId: number) => {
-    setWishlist((prev) => {
-      if (prev.includes(productId)) {
-        toast.info("Removed from Wishlist");
-        return prev.filter((id) => id !== productId);
-      }
-      toast.success("Saved to Wishlist ❤️");
-      return [...prev, productId];
-    });
+    const exists = wishlist.includes(productId);
+    setWishlist((prev) => (exists ? prev.filter((id) => id !== productId) : [...prev, productId]));
+    if (authService.isAuthenticated()) {
+      if (exists) void enterpriseService.removeFromWishlist(productId).catch(() => {});
+      else void enterpriseService.addToWishlist(productId).catch(() => {});
+    }
+    if (exists) toast.info("Removed from Wishlist");
+    else toast.success("Saved to Wishlist");
   };
 
   const isWishlisted = (productId: number) => wishlist.includes(productId);
@@ -379,7 +497,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
         toast.error("You can compare up to 4 devices at a time.");
         return prev;
       }
-      toast.success("Added to Device Comparison ⚖️");
+      toast.success("Added to Device Comparison");
       return [...prev, productId];
     });
   };
@@ -391,23 +509,8 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     try {
       const full = await productService.getProductById(productId);
       setQuickProduct(full);
-      // fallback to list item if null
-      if (!full) {
-        const found = products.find((p) => p.id === productId);
-        if (found) {
-          setQuickProduct({
-            ...found,
-            description: "Premium high-grade performance hardware engineered for enthusiasts.",
-            images: found.primaryImageUrl ? [{ id: 1, imageUrl: found.primaryImageUrl, isPrimary: true, sortOrder: 0 }] : [],
-            specifications: [],
-            isActive: true,
-            createdAt: new Date().toISOString(),
-            updatedAt: null
-          });
-        }
-      }
     } catch {
-      // error handled
+      toast.error("Failed to load product details");
     }
   };
 
@@ -427,14 +530,15 @@ export function ShopProvider({ children }: { children: ReactNode }) {
 
   const sendDirectWhatsApp = (product?: ProductListItemDto | ProductDetailDto | null) => {
     const text = product
-      ? `Hello TechXpress Support, I would like to inquire about and order *${product.name}* (SKU: ${product.sku}) priced at *${product.finalPrice.toLocaleString()} EGP*. Please confirm availability and delivery.`
-      : `Hello TechXpress Support, I would like technical guidance regarding choosing the best electronic devices from your store.`;
+      ? `Hello TechXpress Support, I would like to inquire about *${product.name}* (SKU: ${product.sku}) priced at *${product.finalPrice.toLocaleString()} EGP*. Please confirm availability and delivery.`
+      : `Hello TechXpress Support, I would like technical guidance regarding choosing electronics from your store.`;
     const url = `https://wa.me/201065712366?text=${encodeURIComponent(text)}`;
     window.open(url, "_blank");
   };
 
   const isAuthenticated = Boolean(user) || authService.isAuthenticated();
-  const isAdmin = Boolean(user?.roles?.includes("Admin"));
+  const isAdmin = Boolean(user?.roles?.some((r) => r !== "Customer"));
+  const hasPermission = (permission: string) => authService.hasPermission(user, permission);
 
   return (
     <ShopContext.Provider
@@ -474,11 +578,13 @@ export function ShopProvider({ children }: { children: ReactNode }) {
         setQuickProduct,
         openQuickViewById,
         openCheckoutWithProduct,
+        shippingZones,
         selectedGov,
         setSelectedGov,
         user,
         isAuthenticated,
         isAdmin,
+        hasPermission,
         logout,
         refreshUser,
         sendDirectWhatsApp,

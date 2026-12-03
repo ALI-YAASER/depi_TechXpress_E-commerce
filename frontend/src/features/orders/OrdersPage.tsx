@@ -16,80 +16,33 @@ import type { OrderSummaryDto } from "../../types/order";
 import { useShop } from "../../context/ShopContext";
 import { useLanguage } from "../../context/LanguageContext";
 
-const SAMPLE_MOCK_ORDERS: OrderSummaryDto[] = [
-  {
-    id: 101,
-    orderNumber: "TXP-2026-948120",
-    status: "Processing",
-    paymentStatus: "Unpaid",
-    paymentMethod: "Cash on Delivery",
-    totalAmount: 84999,
-    itemCount: 1,
-    createdAt: new Date(Date.now() - 3600000 * 18).toISOString(),
-    customerName: "Eng. Mohamed Ahmed",
-    customerEmail: "mohamed@techxpress.eg"
-  },
-  {
-    id: 102,
-    orderNumber: "TXP-2026-831902",
-    status: "Delivered",
-    paymentStatus: "Paid",
-    paymentMethod: "Cash on Delivery",
-    totalAmount: 149999,
-    itemCount: 2,
-    createdAt: new Date(Date.now() - 86400000 * 5).toISOString(),
-    customerName: "Eng. Mohamed Ahmed",
-    customerEmail: "mohamed@techxpress.eg"
-  }
-];
-
 export default function OrdersPage() {
   const { isAuthenticated } = useShop();
   const { t, language, isRTL } = useLanguage();
   const [orders, setOrders] = useState<OrderSummaryDto[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [activeFilter, setActiveFilter] = useState<string>("All");
   const [searchQuery, setSearchQuery] = useState("");
 
   useEffect(() => {
+    if (!isAuthenticated) {
+      setOrders([]);
+      setIsLoading(false);
+      return;
+    }
+
     setIsLoading(true);
+    setLoadError("");
 
     orderService
-      .getMyOrders()
+      .getMyOrders({ pageSize: 50 })
       .then((res) => {
-        let loaded = res.items || [];
-
-        try {
-          const stored = localStorage.getItem("techxpress_last_order");
-          if (stored) {
-            const parsed = JSON.parse(stored);
-            const exists = loaded.some((o) => o.orderNumber === parsed.orderNumber);
-            if (!exists) {
-              const localSummary: OrderSummaryDto = {
-                id: 999,
-                orderNumber: parsed.orderNumber,
-                status: "Pending",
-                paymentStatus: "Unpaid",
-                paymentMethod: parsed.paymentMethod,
-                totalAmount: parsed.totalAmount,
-                itemCount: parsed.items?.length || 1,
-                createdAt: parsed.createdAt || new Date().toISOString(),
-                customerName: parsed.customerName,
-                customerEmail: parsed.email
-              };
-              loaded = [localSummary, ...loaded];
-            }
-          }
-        } catch {}
-
-        if (loaded.length === 0) {
-          setOrders(SAMPLE_MOCK_ORDERS);
-        } else {
-          setOrders(loaded);
-        }
+        setOrders(res.items || []);
       })
       .catch(() => {
-        setOrders(SAMPLE_MOCK_ORDERS);
+        setLoadError("Failed to load orders from server.");
+        setOrders([]);
       })
       .finally(() => {
         setIsLoading(false);
@@ -137,7 +90,7 @@ export default function OrdersPage() {
       default:
         return (
           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase text-amber-700 bg-amber-100 border border-amber-200">
-            <Clock className="w-3 h-3" /> {t("orders.badgePending")}
+            <Clock className="w-3 h-3" /> {status}
           </span>
         );
     }
@@ -155,14 +108,12 @@ export default function OrdersPage() {
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 py-8 sm:py-12">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Breadcrumb */}
         <nav className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mb-6">
           <Link to="/" className="hover:text-indigo-600 transition-colors">{t("common.home")}</Link>
           <span>/</span>
           <span className="text-slate-900 dark:text-white font-semibold">{t("orders.breadcrumb")}</span>
         </nav>
 
-        {/* Page Header */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-8 border-b border-slate-200 dark:border-slate-800 mb-8">
           <div>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-bold mb-2">
@@ -178,7 +129,7 @@ export default function OrdersPage() {
           </div>
 
           <a
-            href="https://wa.me/201000000000?text=Hello%20TechXpress,%20I%20would%20like%20to%20inquire%20about%20my%20recent%20hardware%20order."
+            href="https://wa.me/201065712366?text=Hello%20TechXpress,%20I%20would%20like%20to%20inquire%20about%20my%20recent%20hardware%20order."
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-2 px-5 h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-sm self-start md:self-auto cursor-pointer"
@@ -188,9 +139,7 @@ export default function OrdersPage() {
           </a>
         </div>
 
-        {/* Controls: Search and Status Filters */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 mb-6">
-          {/* Status Tabs */}
           <div className="flex items-center gap-2 overflow-x-auto pb-1">
             {statusTabs.map((tab) => (
               <button
@@ -208,7 +157,6 @@ export default function OrdersPage() {
             ))}
           </div>
 
-          {/* Search bar */}
           <div className="relative w-full sm:w-64">
             <Search className={`w-4 h-4 text-slate-400 absolute ${isRTL ? "right-3" : "left-3"} top-1/2 -translate-y-1/2`} />
             <input
@@ -221,7 +169,13 @@ export default function OrdersPage() {
           </div>
         </div>
 
-        {/* Orders List */}
+        {loadError && (
+          <div className="mb-6 p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 text-rose-700 text-xs font-bold flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{loadError}</span>
+          </div>
+        )}
+
         {isLoading ? (
           <div className="p-12 text-center text-xs text-slate-400">{t("orders.loading")}</div>
         ) : filteredOrders.length === 0 ? (
@@ -271,7 +225,7 @@ export default function OrdersPage() {
                       <span>•</span>
                       <span>{t("orders.itemsCount")} {order.itemCount}</span>
                       <span>•</span>
-                      <span>{t("orders.paymentLabel")} {order.paymentMethod || "Cash on Delivery"}</span>
+                      <span>{t("orders.paymentLabel")} {order.paymentMethod || "Cash on Delivery"} ({order.paymentStatus})</span>
                     </div>
                   </div>
 

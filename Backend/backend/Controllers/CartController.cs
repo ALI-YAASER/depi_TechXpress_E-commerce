@@ -1,10 +1,9 @@
-﻿using backend.DTOs.Cart;
+using System.Security.Claims;
+using backend.DTOs.Cart;
 using backend.Helpers;
 using backend.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using System.Security.Claims;
-using System.Threading.Tasks;
 
 namespace backend.Controllers;
 
@@ -23,7 +22,11 @@ public class CartController : ControllerBase
 
     [HttpPost("items")]
     public async Task<IActionResult> AddItem(AddCartItemRequest req) =>
-        Map(await _cart.AddItemAsync(UserId, req.ProductId, req.Quantity));
+        Map(await _cart.AddItemAsync(UserId, req.ProductId, req.ProductVariantId, req.Quantity));
+
+    [HttpPost("merge")]
+    public async Task<IActionResult> Merge(CartMergeRequest req) =>
+        Map(await _cart.MergeItemsAsync(UserId, req.Items));
 
     [HttpPut("items/{id:int}")]
     public async Task<IActionResult> UpdateItem(int id, UpdateCartItemRequest req) =>

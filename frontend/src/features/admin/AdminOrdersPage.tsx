@@ -1,307 +1,314 @@
-import { useState, useEffect } from "react";
-import { Search } from "lucide-react";
-import { api } from "../../lib/axios";
-import { useLanguage } from "../../context/LanguageContext";
+import { useState, useEffect, useCallback } from "react";
+import { ClipboardList, Search, Eye, Truck, Printer, X } from "lucide-react";
+import { adminService } from "../../services/adminService";
+import type { OrderSummaryDto, OrderDetailDto } from "../../types/order";
+import type { StaffMemberDto } from "../../types/auth";
+import { useShop } from "../../context/ShopContext";
+import { toast } from "sonner";
 
-interface AdminOrder {
-  id: number;
-  orderNumber: string;
-  customerName: string;
-  customerEmail: string;
-  status: string;
-  paymentStatus: string;
-  paymentMethod: string;
-  totalAmount: number;
-  itemCount: number;
-  createdAt: string;
-}
-
-const SAMPLE_ADMIN_ORDERS: AdminOrder[] = [
-  {
-    id: 101,
-    orderNumber: "TXP-2026-948120",
-    customerName: "Eng. Mohamed Ahmed",
-    customerEmail: "mohamed@techxpress.eg",
-    status: "Processing",
-    paymentStatus: "Unpaid",
-    paymentMethod: "Cash on Delivery",
-    totalAmount: 84999,
-    itemCount: 1,
-    createdAt: new Date(Date.now() - 3600000 * 18).toISOString()
-  },
-  {
-    id: 102,
-    orderNumber: "TXP-2026-947811",
-    customerName: "Dr. Sara Mahmoud",
-    customerEmail: "sara@techxpress.eg",
-    status: "Pending",
-    paymentStatus: "Unpaid",
-    paymentMethod: "Cash on Delivery",
-    totalAmount: 139999,
-    itemCount: 2,
-    createdAt: new Date(Date.now() - 3600000 * 3).toISOString()
-  },
-  {
-    id: 103,
-    orderNumber: "TXP-2026-831902",
-    customerName: "Tarek Mostafa",
-    customerEmail: "tarek@techxpress.eg",
-    status: "Delivered",
-    paymentStatus: "Paid",
-    paymentMethod: "Cash on Delivery",
-    totalAmount: 62999,
-    itemCount: 1,
-    createdAt: new Date(Date.now() - 86400000 * 3).toISOString()
-  }
+const ALL_STATUSES = [
+  "Pending", "AwaitingPayment", "Confirmed", "Processing", "Packed",
+  "Shipped", "OutForDelivery", "Delivered",
+  "CancellationRequested", "Cancelled",
+  "ReturnRequested", "Returned", "RefundPending", "Refunded", "Failed",
 ];
 
-export default function AdminOrdersPage() {
-  const { t, isRTL } = useLanguage();
-  const [orders, setOrders] = useState<AdminOrder[]>(SAMPLE_ADMIN_ORDERS);
-  const [isLoading, setIsLoading] = useState(false);
-  const [statusFilter, setStatusFilter] = useState("All");
-  const [search, setSearch] = useState("");
+const ALLOWED_NEXT: Record<string, string[]> = {
+  Pending: ["AwaitingPayment", "Confirmed", "Processing", "Cancelled", "Failed"],
+  AwaitingPayment: ["Confirmed", "Processing", "Cancelled", "Failed"],
+  Confirmed: ["Processing", "Packed", "CancellationRequested", "Cancelled"],
+  Processing: ["Packed", "Shipped", "CancellationRequested", "Cancelled"],
+  Packed: ["Shipped", "CancellationRequested", "Cancelled"],
+  CancellationRequested: ["Cancelled", "Confirmed", "Processing", "Packed"],
+  Shipped: ["OutForDelivery", "Delivered"],
+  OutForDelivery: ["Delivered"],
+  Delivered: ["ReturnRequested"],
+  ReturnRequested: ["Returned", "Delivered"],
+  Returned: ["RefundPending", "Refunded"],
+  RefundPending: ["Refunded"],
+};
 
-  const [selectedOrder, setSelectedOrder] = useState<AdminOrder | null>(null);
-  const [newStatus, setNewStatus] = useState("Processing");
-  const [adminNote, setAdminNote] = useState("");
-  const [isUpdating, setIsUpdating] = useState(false);
+export default function AdminOrdersPage() {
+  const { hasPermission } = useShop();
+  const canManage = hasPermission("orders.manage");
+  const canAssign = hasPermission("orders.assign");
+
+  const [orders, setOrders] = useState<OrderSummaryDto[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
+  const [page, setPage] = useState(1);
+  const [statusFilter, setStatusFilter] = useState("");
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  const [detail, setDetail] = useState<OrderDetailDto | null>(null);
+  const [staff, setStaff] = useState<StaffMemberDto[]>([]);
+  const [newStatus, setNewStatus] = useState("");
+  const [statusNote, setStatusNote] = useState("");
+  const [carrier, setCarrier] = useState("TechXpress Express");
+  const [trackingNumber, setTrackingNumber] = useState("");
+  const [internalNotes, setInternalNotes] = useState("");
+
+  const loadOrders = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await adminService.getOrders({
+        status: statusFilter || undefined,
+        search: search || undefined,
+        page,
+        pageSize: 20,
+      });
+      setOrders(res.items);
+      setTotalCount(res.totalCount);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Failed to load orders.");
+    } finally {
+      setLoading(false);
+    }
+  }, [statusFilter, search, page]);
 
   useEffect(() => {
-    setIsLoading(true);
-    api
-      .get("/admin/orders")
-      .then((res) => {
-        if (res.data && res.data.items && res.data.items.length > 0) {
-          setOrders(res.data.items);
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        setIsLoading(false);
-      });
-  }, []);
+    void loadOrders();
+  }, [loadOrders]);
 
-  const handleOpenStatusModal = (order: AdminOrder) => {
-    setSelectedOrder(order);
-    setNewStatus(order.status);
-    setAdminNote("");
-  };
+  useEffect(() => {
+    if (canAssign) {
+      adminService.getStaff().then(setStaff).catch(() => {});
+    }
+  }, [canAssign]);
 
-  const handleUpdateStatus = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedOrder) return;
-
-    setIsUpdating(true);
-
+  const openOrder = async (id: number) => {
     try {
-      await api.patch(`/admin/orders/${selectedOrder.id}/status`, {
-        status: newStatus,
-        note: adminNote.trim() || undefined
-      });
-
-      setOrders(
-        orders.map((o) =>
-          o.id === selectedOrder.id ? { ...o, status: newStatus } : o
-        )
-      );
-      setSelectedOrder(null);
+      const d = await adminService.getOrder(id);
+      setDetail(d);
+      setInternalNotes(d.internalNotes || "");
+      const opts = ALLOWED_NEXT[d.status] || [];
+      setNewStatus(opts[0] || "");
+      setStatusNote("");
     } catch {
-      setOrders(
-        orders.map((o) =>
-          o.id === selectedOrder.id ? { ...o, status: newStatus } : o
-        )
-      );
-      setSelectedOrder(null);
-    } finally {
-      setIsUpdating(false);
+      toast.error("Failed to fetch order details.");
     }
   };
 
-  const filteredOrders = orders.filter((o) => {
-    const matchesStatus =
-      statusFilter === "All" ||
-      o.status.toLowerCase() === statusFilter.toLowerCase();
+  const handleTransition = async () => {
+    if (!detail || !newStatus) return;
+    try {
+      const updated = await adminService.changeOrderStatus(detail.id, newStatus, statusNote || undefined);
+      setDetail(updated);
+      toast.success(`Order moved to ${updated.status}`);
+      await loadOrders();
+      const opts = ALLOWED_NEXT[updated.status] || [];
+      setNewStatus(opts[0] || "");
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Invalid status transition.");
+    }
+  };
 
-    const matchesSearch =
-      !search.trim() ||
-      o.orderNumber.toLowerCase().includes(search.trim().toLowerCase()) ||
-      o.customerName.toLowerCase().includes(search.trim().toLowerCase());
+  const handleCreateShipment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!detail) return;
+    try {
+      await adminService.createShipment({
+        orderId: detail.id,
+        carrier,
+        trackingNumber: trackingNumber.trim() || undefined,
+        markOrderShipped: detail.status === "Packed" || detail.status === "Processing",
+      });
+      toast.success("Shipment created & tracking assigned.");
+      setTrackingNumber("");
+      await openOrder(detail.id);
+      await loadOrders();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Failed to create shipment.");
+    }
+  };
 
-    return matchesStatus && matchesSearch;
-  });
+  const handleSaveNotes = async () => {
+    if (!detail) return;
+    try {
+      const updated = await adminService.updateOrderNotes(detail.id, internalNotes);
+      setDetail(updated);
+      toast.success("Internal notes saved.");
+    } catch {
+      toast.error("Failed to save notes.");
+    }
+  };
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
-            {t("adminOrders.title")}
+          <h1 className="text-2xl font-black flex items-center gap-2">
+            <ClipboardList className="w-6 h-6 text-indigo-600" /> Order Fulfillment & Dispatch
           </h1>
-          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-            {t("adminOrders.subtitle")}
-          </p>
+          <p className="text-xs text-slate-500 mt-1">State-machine validated order lifecycle, staff assignment, shipments & packing slips.</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <select
+            value={statusFilter}
+            onChange={(e) => {
+              setPage(1);
+              setStatusFilter(e.target.value);
+            }}
+            className="h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold"
+          >
+            <option value="">All Statuses</option>
+            {ALL_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+          <div className="relative">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="search"
+              placeholder="Order #, customer name/email..."
+              value={search}
+              onChange={(e) => {
+                setPage(1);
+                setSearch(e.target.value);
+              }}
+              className="h-9 pl-9 pr-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs w-60"
+            />
+          </div>
         </div>
       </div>
 
-      {/* Filter and Search Bar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
-        <div className="relative flex-1">
-          <Search className={`w-4 h-4 text-slate-400 absolute ${isRTL ? "right-3.5" : "left-3.5"} top-1/2 -translate-y-1/2`} />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={t("adminOrders.searchPlaceholder")}
-            className={`w-full h-10 ${isRTL ? "pr-10 pl-4" : "pl-10 pr-4"} rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-semibold focus:outline-none focus:border-indigo-600`}
-          />
-        </div>
-
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-bold focus:outline-none focus:border-indigo-600"
-        >
-          <option value="All">{t("adminOrders.allStatuses", { count: orders.length })}</option>
-          <option value="Pending">{t("orders.badgePending")}</option>
-          <option value="Processing">{t("orders.badgeProcessing")}</option>
-          <option value="Shipped">{t("orders.badgeShipped")}</option>
-          <option value="Delivered">{t("orders.badgeDelivered")}</option>
-          <option value="Cancelled">{t("orders.badgeCancelled")}</option>
-        </select>
-      </div>
-
-      {/* Orders Table */}
-      <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm">
-        <table className="w-full text-start text-xs border-collapse min-w-[800px]">
-          <thead>
-            <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/70 text-slate-400 font-extrabold uppercase">
-              <th className="py-3 px-4">{t("adminOrders.trackingCode")}</th>
-              <th className="py-3 px-4">{t("adminOrders.customerDetails")}</th>
-              <th className="py-3 px-4">{t("adminOrders.datePlaced")}</th>
-              <th className="py-3 px-4">{t("adminOrders.payment")}</th>
-              <th className="py-3 px-4">{t("adminOrders.total")}</th>
-              <th className="py-3 px-4">{t("adminOrders.currentStatus")}</th>
-              <th className="py-3 px-4 text-end">{t("adminOrders.action")}</th>
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
+        <table className="w-full text-left text-xs">
+          <thead className="bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 text-slate-500 uppercase">
+            <tr>
+              <th className="px-4 py-3 font-bold">Order #</th>
+              <th className="px-4 py-3 font-bold">Customer</th>
+              <th className="px-4 py-3 font-bold">Status</th>
+              <th className="px-4 py-3 font-bold">Payment</th>
+              <th className="px-4 py-3 font-bold">Total</th>
+              <th className="px-4 py-3 font-bold">Date</th>
+              <th className="px-4 py-3 font-bold text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-            {isLoading ? (
-              <tr>
-                <td colSpan={7} className="py-8 text-center text-slate-400">
-                  {t("orders.loading")}
-                </td>
-              </tr>
-            ) : filteredOrders.map((o) => (
-              <tr key={o.id} className="hover:bg-slate-50/50">
-                <td className="py-3 px-4 font-mono font-bold text-slate-900 dark:text-white">
-                  #{o.orderNumber}
-                </td>
-                <td className="py-3 px-4">
-                  <div className="font-bold text-slate-900 dark:text-white">{o.customerName}</div>
-                  <div className="text-[11px] text-slate-400">{o.customerEmail}</div>
-                </td>
-                <td className="py-3 px-4 text-slate-500 dark:text-slate-400">
-                  {new Date(o.createdAt).toLocaleDateString()}
-                </td>
-                <td className="py-3 px-4">
-                  <span className="font-semibold text-slate-700 dark:text-slate-200">{o.paymentMethod}</span>
-                  <span className="block text-[10px] text-slate-400">{o.paymentStatus}</span>
-                </td>
-                <td className="py-3 px-4 font-black text-slate-900 dark:text-white">
-                  {o.totalAmount.toLocaleString()} {t("common.egp")}
-                </td>
-                <td className="py-3 px-4">
-                  <span
-                    className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase ${
-                      o.status === "Delivered"
-                        ? "bg-emerald-100 text-emerald-800"
-                        : o.status === "Shipped"
-                        ? "bg-indigo-100 text-indigo-800"
-                        : o.status === "Processing"
-                        ? "bg-blue-100 text-blue-800"
-                        : o.status === "Cancelled"
-                        ? "bg-rose-100 text-rose-800"
-                        : "bg-amber-100 text-amber-800"
-                    }`}
-                  >
-                    {o.status}
-                  </span>
-                </td>
-                <td className="py-3 px-4 text-end">
-                  <button
-                    type="button"
-                    onClick={() => handleOpenStatusModal(o)}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:text-indigo-600 hover:border-indigo-300 font-bold text-xs transition-colors cursor-pointer"
-                  >
-                    <span>{t("adminOrders.changeStatus")}</span>
-                  </button>
-                </td>
-              </tr>
-            ))}
+            {loading ? (
+              <tr><td colSpan={7} className="px-4 py-8 text-center text-slate-400">Loading orders...</td></tr>
+            ) : orders.length === 0 ? (
+              <tr><td colSpan={7} className="px-4 py-8 text-center text-slate-400">No orders found.</td></tr>
+            ) : (
+              orders.map((o) => (
+                <tr key={o.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                  <td className="px-4 py-3 font-mono font-bold">{o.orderNumber}</td>
+                  <td className="px-4 py-3">
+                    <div className="font-bold">{o.customerName || "Guest"}</div>
+                    <div className="text-[11px] text-slate-400">{o.customerEmail}</div>
+                  </td>
+                  <td className="px-4 py-3">
+                    <span className="px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 font-bold text-[10px]">
+                      {o.status}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 font-semibold">{o.paymentStatus} • {o.paymentMethod}</td>
+                  <td className="px-4 py-3 font-black">{o.totalAmount.toLocaleString()} EGP</td>
+                  <td className="px-4 py-3 text-slate-500">{new Date(o.createdAt).toLocaleDateString()}</td>
+                  <td className="px-4 py-3 text-right">
+                    <button onClick={() => openOrder(o.id)} className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-slate-900 dark:bg-indigo-600 text-white font-bold cursor-pointer">
+                      <Eye className="w-3.5 h-3.5" /> Manage
+                    </button>
+                  </td>
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
       </div>
 
-      {/* Change Status Modal */}
-      {selectedOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full p-6 shadow-2xl animate-in zoom-in-95 duration-200">
-            <h3 className="font-black text-base text-slate-900 dark:text-white mb-1">
-              {t("adminOrders.updateStatus")}
-            </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
-              {t("orderConfirm.trackingNumber")} #{selectedOrder.orderNumber}
-            </p>
+      {totalCount > 20 && (
+        <div className="flex justify-between items-center text-xs text-slate-500">
+          <span>Total: {totalCount} orders</span>
+          <div className="flex gap-2">
+            <button disabled={page <= 1} onClick={() => setPage((p) => p - 1)} className="px-3 py-1 rounded-lg border disabled:opacity-40 cursor-pointer">Prev</button>
+            <button disabled={page * 20 >= totalCount} onClick={() => setPage((p) => p + 1)} className="px-3 py-1 rounded-lg border disabled:opacity-40 cursor-pointer">Next</button>
+          </div>
+        </div>
+      )}
 
-            <form onSubmit={handleUpdateStatus} className="space-y-4">
+      {detail && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-5 border border-slate-200 dark:border-slate-800 text-xs">
+            <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-3">
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
-                  {t("adminOrders.newStatus")}
-                </label>
+                <h3 className="text-lg font-black">Order #{detail.orderNumber}</h3>
+                <p className="text-slate-500">{detail.customerName || "Guest"} • {detail.customerEmail || detail.guestEmail}</p>
+              </div>
+              <div className="flex gap-2">
+                <button type="button" onClick={() => window.print()} className="px-3 h-8 rounded-lg border font-bold inline-flex items-center gap-1 cursor-pointer">
+                  <Printer className="w-3.5 h-3.5" /> Packing Slip
+                </button>
+                <button type="button" onClick={() => setDetail(null)} className="p-1.5 cursor-pointer"><X className="w-4 h-4" /></button>
+              </div>
+            </div>
+
+            {canManage && (ALLOWED_NEXT[detail.status]?.length ?? 0) > 0 && (
+              <div className="p-4 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-900 space-y-2">
+                <div className="font-bold">Advance Order State (Current: {detail.status})</div>
+                <div className="flex flex-wrap gap-2">
+                  <select value={newStatus} onChange={(e) => setNewStatus(e.target.value)} className="h-9 px-3 rounded-lg border bg-white dark:bg-slate-950 font-bold">
+                    {ALLOWED_NEXT[detail.status].map((st) => <option key={st} value={st}>{st}</option>)}
+                  </select>
+                  <input placeholder="Transition note / reason..." value={statusNote} onChange={(e) => setStatusNote(e.target.value)} className="flex-1 h-9 px-3 rounded-lg border bg-white dark:bg-slate-950" />
+                  <button type="button" onClick={handleTransition} className="px-4 h-9 rounded-lg bg-indigo-600 text-white font-bold cursor-pointer">
+                    Update State
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {canAssign && (
+              <div className="flex items-center gap-2">
+                <span className="font-bold">Assign Staff:</span>
                 <select
-                  value={newStatus}
-                  onChange={(e) => setNewStatus(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-bold bg-white dark:bg-slate-900 focus:outline-none focus:border-indigo-600"
+                  value={detail.assignedStaffUserId || ""}
+                  onChange={async (e) => {
+                    const updated = await adminService.assignOrder(detail.id, e.target.value || null);
+                    setDetail(updated);
+                    toast.success("Order assignment saved.");
+                  }}
+                  className="h-9 px-3 rounded-lg border bg-white dark:bg-slate-950"
                 >
-                  <option value="Pending">{t("orders.badgePending")}</option>
-                  <option value="Processing">{t("orders.badgeProcessing")}</option>
-                  <option value="Shipped">{t("orders.badgeShipped")}</option>
-                  <option value="Delivered">{t("orders.badgeDelivered")}</option>
-                  <option value="Cancelled">{t("orders.badgeCancelled")}</option>
+                  <option value="">Unassigned</option>
+                  {staff.map((s) => <option key={s.id} value={s.id}>{s.fullName} ({s.roles[0]})</option>)}
                 </select>
               </div>
+            )}
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
-                  {t("adminOrders.internalNote")}
-                </label>
-                <textarea
-                  rows={3}
-                  value={adminNote}
-                  onChange={(e) => setAdminNote(e.target.value)}
-                  className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-medium focus:outline-none focus:border-indigo-600 resize-none"
-                />
-              </div>
+            {canManage && (
+              <form onSubmit={handleCreateShipment} className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 space-y-2">
+                <div className="font-bold flex items-center gap-1.5"><Truck className="w-4 h-4 text-indigo-600" /> Dispatch Shipment</div>
+                <div className="flex flex-wrap gap-2">
+                  <input required placeholder="Carrier (e.g. Aramex)" value={carrier} onChange={(e) => setCarrier(e.target.value)} className="h-9 px-3 rounded-lg border bg-white dark:bg-slate-900" />
+                  <input placeholder="Tracking Number (auto if blank)" value={trackingNumber} onChange={(e) => setTrackingNumber(e.target.value)} className="flex-1 h-9 px-3 rounded-lg border bg-white dark:bg-slate-900 font-mono" />
+                  <button type="submit" className="px-4 h-9 rounded-lg bg-slate-900 dark:bg-indigo-600 text-white font-bold cursor-pointer">Create Shipment</button>
+                </div>
+              </form>
+            )}
 
-              <div className="flex gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setSelectedOrder(null)}
-                  className="flex-1 h-10 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-                >
-                  {t("common.cancel")}
-                </button>
-                <button
-                  type="submit"
-                  disabled={isUpdating}
-                  className="flex-1 h-10 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm cursor-pointer disabled:bg-slate-400"
-                >
-                  {isUpdating ? t("profile.saving") : t("adminOrders.updateStatus")}
-                </button>
+            <div className="space-y-2">
+              <div className="font-bold">Items & Pricing</div>
+              {detail.items.map((it, idx) => (
+                <div key={idx} className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
+                  <span>{it.name} ({it.sku}) × {it.quantity}</span>
+                  <strong>{it.lineTotal.toLocaleString()} EGP</strong>
+                </div>
+              ))}
+              <div className="flex justify-between font-black text-sm pt-2">
+                <span>Total ({detail.paymentMethod})</span>
+                <span>{detail.totalAmount.toLocaleString()} EGP</span>
               </div>
-            </form>
+            </div>
+
+            {canManage && (
+              <div className="space-y-2">
+                <label className="font-bold block">Internal Staff Notes</label>
+                <div className="flex gap-2">
+                  <input value={internalNotes} onChange={(e) => setInternalNotes(e.target.value)} className="flex-1 h-9 px-3 rounded-lg border bg-white dark:bg-slate-950" />
+                  <button type="button" onClick={handleSaveNotes} className="px-4 h-9 rounded-lg border font-bold cursor-pointer">Save Note</button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

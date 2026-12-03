@@ -1,287 +1,231 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
 import {
-  DollarSign,
-  Package,
-  ClipboardList,
-  AlertTriangle,
   TrendingUp,
-  ArrowRight,
-  Plus,
-  Clock
+  ShoppingCart,
+  Users,
+  Package,
+  AlertTriangle,
+  Wallet,
+  RotateCcw,
+  HeadphonesIcon,
 } from "lucide-react";
-import { api } from "../../lib/axios";
-import { MOCK_PRODUCTS } from "../../services/mockData";
-import { useLanguage } from "../../context/LanguageContext";
+import {
+  ResponsiveContainer,
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+} from "recharts";
+import {
+  adminService,
+  type DashboardStatsDto,
+  type SalesPointDto,
+  type BestSellerDto,
+  type LowStockProductDto,
+} from "../../services/adminService";
+import { toast } from "sonner";
 
 export default function AdminDashboard() {
-  const { t, isRTL } = useLanguage();
-  const [stats, setStats] = useState({
-    totalRevenue: 2845000,
-    ordersCount: 48,
-    activeProducts: MOCK_PRODUCTS.length,
-    lowStockCount: 2
-  });
+  const [rangeDays, setRangeDays] = useState<7 | 30 | 90>(30);
+  const [stats, setStats] = useState<DashboardStatsDto | null>(null);
+  const [sales, setSales] = useState<SalesPointDto[]>([]);
+  const [bestSellers, setBestSellers] = useState<BestSellerDto[]>([]);
+  const [lowStock, setLowStock] = useState<LowStockProductDto[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const [recentOrders, setRecentOrders] = useState<any[]>([
-    {
-      id: 101,
-      orderNumber: "TXP-2026-948120",
-      customer: "Eng. Mohamed Ahmed",
-      date: "Today, 11:30 AM",
-      total: 84999,
-      status: "Processing"
-    },
-    {
-      id: 102,
-      orderNumber: "TXP-2026-947811",
-      customer: "Dr. Sara Mahmoud",
-      date: "Today, 09:15 AM",
-      total: 139999,
-      status: "Pending"
-    },
-    {
-      id: 103,
-      orderNumber: "TXP-2026-946502",
-      customer: "Tarek Mostafa",
-      date: "Yesterday",
-      total: 62999,
-      status: "Shipped"
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const end = new Date();
+      const start = new Date();
+      start.setDate(end.getDate() - rangeDays + 1);
+      const fromStr = start.toISOString().slice(0, 10);
+      const toStr = end.toISOString().slice(0, 10);
+
+      const [st, sl, bs, ls] = await Promise.all([
+        adminService.getStats(fromStr, toStr),
+        adminService.getSales(fromStr, toStr, "day"),
+        adminService.getBestSellers(6, fromStr, toStr),
+        adminService.getLowStock(8),
+      ]);
+      setStats(st);
+      setSales(sl);
+      setBestSellers(bs);
+      setLowStock(ls);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Failed to load dashboard metrics.");
+    } finally {
+      setLoading(false);
     }
-  ]);
+  }, [rangeDays]);
 
   useEffect(() => {
-    api
-      .get("/admin/dashboard/stats")
-      .then((res) => {
-        if (res.data) {
-          setStats((prev) => ({
-            ...prev,
-            totalRevenue: res.data.totalRevenue ?? prev.totalRevenue,
-            ordersCount: res.data.ordersCount ?? prev.ordersCount,
-            lowStockCount: res.data.lowStockCount ?? prev.lowStockCount
-          }));
-        }
-      })
-      .catch(() => {});
+    void load();
+  }, [load]);
 
-    api
-      .get("/admin/orders", { params: { pageSize: 5 } })
-      .then((res) => {
-        if (res.data && res.data.items && res.data.items.length > 0) {
-          setRecentOrders(
-            res.data.items.map((o: any) => ({
-              id: o.id,
-              orderNumber: o.orderNumber,
-              customer: o.customerName || "Customer",
-              date: new Date(o.createdAt).toLocaleDateString("en-US", {
-                month: "short",
-                day: "numeric",
-                hour: "2-digit",
-                minute: "2-digit"
-              }),
-              total: o.totalAmount,
-              status: o.status
-            }))
-          );
-        }
-      })
-      .catch(() => {});
-  }, []);
+  const pt = stats?.pendingTasks;
 
   return (
-    <div className="space-y-8">
-      {/* Page Title */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
-            {t("adminDash.title")}
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-            {t("adminDash.subtitle")}
-          </p>
+          <h1 className="text-2xl font-black text-slate-900 dark:text-white">Executive Operations Overview</h1>
+          <p className="text-xs text-slate-500 mt-0.5">Live revenue (net of refunds), fulfillment queues, and stock health.</p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <Link
-            to="/admin/products"
-            className="inline-flex items-center gap-1.5 px-4 h-10 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-sm"
-          >
-            <Plus className="w-4 h-4" />
-            <span>{t("adminDash.addHardware")}</span>
-          </Link>
-        </div>
-      </div>
-
-      {/* KPI Stats Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-        {/* Revenue */}
-        <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-              {t("adminDash.totalRevenue")}
-            </span>
-            <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 flex items-center justify-center font-bold">
-              <DollarSign className="w-5 h-5" />
-            </div>
-          </div>
-          <div className="text-2xl font-black text-slate-900 dark:text-white">
-            {stats.totalRevenue.toLocaleString()} {t("common.egp")}
-          </div>
-          <div className="flex items-center gap-1 text-[11px] font-bold text-emerald-600 mt-2">
-            <TrendingUp className="w-3.5 h-3.5" />
-            <span>{t("adminDash.revenueDelta")}</span>
-          </div>
-        </div>
-
-        {/* Orders */}
-        <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-              {t("adminDash.fulfilledOrders")}
-            </span>
-            <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold">
-              <ClipboardList className="w-5 h-5" />
-            </div>
-          </div>
-          <div className="text-2xl font-black text-slate-900 dark:text-white">
-            {stats.ordersCount} {t("adminDash.ordersSuffix")}
-          </div>
-          <div className="flex items-center gap-1 text-[11px] font-bold text-indigo-600 dark:text-indigo-400 mt-2">
-            <Clock className="w-3.5 h-3.5" />
-            <span>{t("adminDash.pendingDispatch")}</span>
-          </div>
-        </div>
-
-        {/* Catalog */}
-        <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-              {t("adminDash.activeSkus")}
-            </span>
-            <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
-              <Package className="w-5 h-5" />
-            </div>
-          </div>
-          <div className="text-2xl font-black text-slate-900 dark:text-white">
-            {stats.activeProducts} {t("adminDash.devicesSuffix")}
-          </div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-2">
-            {t("adminDash.acrossCategories")}
-          </div>
-        </div>
-
-        {/* Low Stock Alerts */}
-        <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-              {t("adminDash.lowStockWarnings")}
-            </span>
-            <div className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 flex items-center justify-center font-bold">
-              <AlertTriangle className="w-5 h-5" />
-            </div>
-          </div>
-          <div className="text-2xl font-black text-slate-900 dark:text-white">
-            {stats.lowStockCount} {t("adminDash.unitsSuffix")}
-          </div>
-          <Link
-            to="/admin/inventory"
-            className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 hover:text-amber-800 mt-2"
-          >
-            <span>{t("adminDash.reviewAlert")}</span>
-          </Link>
-        </div>
-      </div>
-
-      {/* 2-Column: Recent Orders & Top Selling Hardware */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-8 p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
-          <div className="flex items-center justify-between mb-6 pb-4 border-b border-slate-100 dark:border-slate-800/80">
-            <h2 className="text-base font-black text-slate-900 dark:text-white">
-              {t("adminDash.recentOrders")}
-            </h2>
-            <Link
-              to="/admin/orders"
-              className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 flex items-center gap-1"
+        <div className="flex gap-1.5 bg-white dark:bg-slate-900 p-1 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-bold">
+          {([7, 30, 90] as const).map((d) => (
+            <button
+              key={d}
+              type="button"
+              onClick={() => setRangeDays(d)}
+              className={`px-3 h-8 rounded-lg cursor-pointer ${rangeDays === d ? "bg-indigo-600 text-white" : "text-slate-500 hover:text-slate-900"}`}
             >
-              <span>{t("common.viewAll")}</span>
-              <ArrowRight className={`w-3.5 h-3.5 ${isRTL ? "rotate-180" : ""}`} />
-            </Link>
-          </div>
+              Last {d} Days
+            </button>
+          ))}
+        </div>
+      </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-start text-xs border-collapse">
-              <thead>
-                <tr className="border-b border-slate-100 dark:border-slate-800/80 text-slate-400 font-extrabold uppercase">
-                  <th className="pb-3">{t("adminOrders.trackingCode")}</th>
-                  <th className="pb-3">{t("auth.customer")}</th>
-                  <th className="pb-3">{t("adminOrders.datePlaced")}</th>
-                  <th className="pb-3">{t("adminOrders.total")}</th>
-                  <th className="pb-3 text-end">{t("adminOrders.currentStatus")}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {recentOrders.map((o) => (
-                  <tr key={o.id} className="hover:bg-slate-50/50">
-                    <td className="py-3 font-mono font-bold text-slate-900 dark:text-white">
-                      #{o.orderNumber}
-                    </td>
-                    <td className="py-3 text-slate-700 dark:text-slate-200 font-medium">{o.customer}</td>
-                    <td className="py-3 text-slate-400">{o.date}</td>
-                    <td className="py-3 font-black text-slate-900 dark:text-white">
-                      {o.total.toLocaleString()} {t("common.egp")}
-                    </td>
-                    <td className="py-3 text-end">
-                      <span
-                        className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase ${
-                          o.status === "Delivered"
-                            ? "bg-emerald-100 text-emerald-800"
-                            : o.status === "Processing"
-                            ? "bg-blue-100 text-blue-800"
-                            : "bg-amber-100 text-amber-800"
-                        }`}
-                      >
-                        {o.status}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      {/* KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1">
+          <div className="flex justify-between text-xs text-slate-500 font-bold">
+            <span>Net Revenue</span>
+            <TrendingUp className="w-4 h-4 text-emerald-500" />
+          </div>
+          <div className="text-2xl font-black">{loading ? "—" : `${(stats?.totalRevenue ?? 0).toLocaleString()} EGP`}</div>
+          <div className="text-[11px] text-slate-400">
+            {stats?.paidOrders ?? 0} paid orders • AOV {(stats?.averageOrderValue ?? 0).toLocaleString()} EGP
           </div>
         </div>
 
-        {/* Best Sellers Preview */}
-        <div className="lg:col-span-4 p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
-          <div className="flex items-center justify-between mb-4 pb-4 border-b border-slate-100 dark:border-slate-800/80">
-            <h3 className="text-base font-black text-slate-900 dark:text-white">
-              {t("adminDash.topSilicon")}
-            </h3>
-            <span className="text-[11px] font-bold text-slate-400">{t("adminDash.byUnitsSold")}</span>
+        <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1">
+          <div className="flex justify-between text-xs text-slate-500 font-bold">
+            <span>Total Orders</span>
+            <ShoppingCart className="w-4 h-4 text-indigo-500" />
           </div>
+          <div className="text-2xl font-black">{loading ? "—" : stats?.totalOrders ?? 0}</div>
+          <div className="text-[11px] text-slate-400">
+            Cancelled: {stats?.cancelledOrders ?? 0} • Refunded: {(stats?.totalRefunded ?? 0).toLocaleString()} EGP
+          </div>
+        </div>
 
-          <div className="space-y-4">
-            {MOCK_PRODUCTS.slice(0, 4).map((p, idx) => (
-              <div key={p.id} className="flex items-center gap-3">
-                <span className="w-6 text-center font-black text-xs text-slate-400">
-                  #{idx + 1}
-                </span>
-                <img
-                  src={p.primaryImageUrl || "https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=200"}
-                  alt={p.name}
-                  className="w-10 h-10 object-contain rounded-lg bg-slate-50 dark:bg-slate-950 p-1 border border-slate-100 dark:border-slate-800/80"
-                />
-                <div className="flex-1 min-w-0">
-                  <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                    {p.name}
-                  </div>
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                    {p.finalPrice.toLocaleString()} {t("common.egp")} • {p.soldCount} {t("adminDash.sold")}
+        <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1">
+          <div className="flex justify-between text-xs text-slate-500 font-bold">
+            <span>Registered Customers</span>
+            <Users className="w-4 h-4 text-cyan-500" />
+          </div>
+          <div className="text-2xl font-black">{loading ? "—" : stats?.totalCustomers ?? 0}</div>
+          <div className="text-[11px] text-slate-400">Active catalog: {stats?.totalProducts ?? 0} devices</div>
+        </div>
+
+        <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1">
+          <div className="flex justify-between text-xs text-slate-500 font-bold">
+            <span>Stock Health</span>
+            <Package className="w-4 h-4 text-amber-500" />
+          </div>
+          <div className="text-2xl font-black">{loading ? "—" : stats?.lowStockCount ?? 0} Low</div>
+          <div className="text-[11px] text-rose-500 font-semibold">{stats?.outOfStockCount ?? 0} out of stock</div>
+        </div>
+      </div>
+
+      {/* Pending Action Queues */}
+      {pt && (
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
+          <Link to="/admin/orders" className="p-3.5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-900 hover:border-indigo-400">
+            <span className="text-slate-500 block font-semibold">Orders to Process</span>
+            <strong className="text-lg text-indigo-700 dark:text-indigo-300">{pt.pendingOrdersCount}</strong>
+          </Link>
+          <Link to="/admin/orders" className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 hover:border-amber-400">
+            <span className="text-slate-500 block font-semibold">Cancellation Requests</span>
+            <strong className="text-lg text-amber-700">{pt.cancellationRequestsCount}</strong>
+          </Link>
+          <Link to="/admin/finance" className="p-3.5 rounded-2xl bg-cyan-50 dark:bg-cyan-950/30 border border-cyan-200 dark:border-cyan-900 hover:border-cyan-400">
+            <span className="text-slate-500 font-semibold flex items-center gap-1"><Wallet className="w-3.5 h-3.5" /> Payment Proofs</span>
+            <strong className="text-lg text-cyan-700">{pt.pendingPaymentProofsCount}</strong>
+          </Link>
+          <Link to="/admin/returns" className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 hover:border-rose-400">
+            <span className="text-slate-500 font-semibold flex items-center gap-1"><RotateCcw className="w-3.5 h-3.5" /> Open RMAs</span>
+            <strong className="text-lg text-rose-700">{pt.openReturnsCount}</strong>
+          </Link>
+          <Link to="/admin/support" className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 hover:border-emerald-400">
+            <span className="text-slate-500 font-semibold flex items-center gap-1"><HeadphonesIcon className="w-3.5 h-3.5" /> Support Tickets</span>
+            <strong className="text-lg text-emerald-700">{pt.openSupportTicketsCount}</strong>
+          </Link>
+        </div>
+      )}
+
+      {/* Revenue Chart */}
+      <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
+        <h2 className="text-sm font-black">Revenue Trend (Last {rangeDays} Days)</h2>
+        <div className="h-72 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart data={sales}>
+              <defs>
+                <linearGradient id="revGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#4f46e5" stopOpacity={0.35} />
+                  <stop offset="95%" stopColor="#4f46e5" stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+              <XAxis dataKey="period" tick={{ fontSize: 10 }} tickFormatter={(v) => String(v).slice(5)} />
+              <YAxis tick={{ fontSize: 10 }} />
+              <Tooltip />
+              <Area type="monotone" dataKey="revenue" stroke="#4f46e5" fillOpacity={1} fill="url(#revGrad)" strokeWidth={2} />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+      </div>
+
+      {/* Best Sellers & Low Stock */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
+        <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+          <h3 className="text-sm font-black">Top Selling Products</h3>
+          {bestSellers.length === 0 ? (
+            <p className="text-slate-400">No sales in selected date range.</p>
+          ) : (
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              {bestSellers.map((b) => (
+                <div key={b.productId} className="py-2.5 flex justify-between items-center">
+                  <span className="font-bold truncate pr-3">{b.name}</span>
+                  <div className="text-end shrink-0">
+                    <div className="font-black text-indigo-600">{b.revenue.toLocaleString()} EGP</div>
+                    <div className="text-[10px] text-slate-400">{b.unitsSold} units sold</div>
                   </div>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+          <div className="flex justify-between items-center">
+            <h3 className="text-sm font-black flex items-center gap-1.5">
+              <AlertTriangle className="w-4 h-4 text-amber-500" /> Low Stock Alerts
+            </h3>
+            <Link to="/admin/inventory" className="text-indigo-600 font-bold hover:underline">Manage Inventory →</Link>
           </div>
+          {lowStock.length === 0 ? (
+            <p className="text-emerald-600 font-semibold">All active inventory levels are healthy.</p>
+          ) : (
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              {lowStock.map((l) => (
+                <div key={l.productId} className="py-2.5 flex justify-between items-center">
+                  <div>
+                    <div className="font-bold">{l.name}</div>
+                    <div className="text-[10px] text-slate-400 font-mono">{l.sku}</div>
+                  </div>
+                  <span className={`px-2 py-0.5 rounded font-bold ${(l.availableQuantity ?? l.stockQuantity) === 0 ? "bg-rose-50 text-rose-600" : "bg-amber-50 text-amber-700"}`}>
+                    {l.availableQuantity ?? l.stockQuantity} left
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>

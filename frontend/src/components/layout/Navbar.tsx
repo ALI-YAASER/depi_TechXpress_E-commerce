@@ -19,6 +19,7 @@ import { useShop } from "../../context/ShopContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { useTheme } from "../../context/ThemeContext";
 import { cn } from "../../lib/utils";
+import NotificationsBell from "./NotificationsBell";
 
 export default function Navbar() {
   const {
@@ -202,6 +203,7 @@ export default function Navbar() {
             </button>
 
             {/* User Profile / Admin or Login */}
+            <NotificationsBell />
             {isAuthenticated ? (
               <div className="flex items-center gap-1">
                 {isAdmin && (
@@ -298,6 +300,12 @@ export default function Navbar() {
             </NavLink>
             <NavLink to="/compare" className={navClass}>
               {t("common.compare")}
+            </NavLink>
+            <NavLink to="/orders/track" className={navClass}>
+              Track Order
+            </NavLink>
+            <NavLink to="/support" className={navClass}>
+              Support
             </NavLink>
           </div>
         </nav>

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 
 namespace backend.Models;
@@ -11,9 +11,13 @@ public partial class CartItem
 
     public int ProductId { get; set; }
 
+    public int? ProductVariantId { get; set; }
+
     public int Quantity { get; set; }
 
     public virtual Cart Cart { get; set; } = null!;
 
     public virtual Product Product { get; set; } = null!;
+
+    public virtual ProductVariant? ProductVariant { get; set; }
 }

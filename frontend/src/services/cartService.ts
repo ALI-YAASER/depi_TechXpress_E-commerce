@@ -3,6 +3,8 @@ import { api } from "../lib/axios";
 export interface BackendCartItemDto {
   id: number;
   productId: number;
+  productVariantId?: number | null;
+  variantName?: string | null;
   name: string;
   slug: string;
   sku: string;
@@ -33,11 +35,12 @@ export const cartService = {
     }
   },
 
-  async addItem(productId: number, quantity = 1): Promise<BackendCartDto | null> {
+  async addItem(productId: number, quantity = 1, productVariantId?: number | null): Promise<BackendCartDto | null> {
     try {
       const res = await api.post<BackendCartDto>("/cart/items", {
         productId,
-        quantity
+        productVariantId: productVariantId ?? undefined,
+        quantity,
       });
       return res.data;
     } catch (err) {
@@ -46,11 +49,18 @@ export const cartService = {
     }
   },
 
+  async mergeCart(items: { productId: number; productVariantId?: number | null; quantity: number }[]): Promise<BackendCartDto | null> {
+    try {
+      const res = await api.post<BackendCartDto>("/cart/merge", { items });
+      return res.data;
+    } catch {
+      return null;
+    }
+  },
+
   async updateItem(cartItemId: number, quantity: number): Promise<BackendCartDto | null> {
     try {
-      const res = await api.put<BackendCartDto>(`/cart/items/${cartItemId}`, {
-        quantity
-      });
+      const res = await api.put<BackendCartDto>(`/cart/items/${cartItemId}`, { quantity });
       return res.data;
     } catch (err) {
       console.warn("Failed to update backend cart item", err);
@@ -74,5 +84,5 @@ export const cartService = {
     } catch (err) {
       console.warn("Failed to clear backend cart", err);
     }
-  }
+  },
 };

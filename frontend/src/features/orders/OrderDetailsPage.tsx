@@ -1,438 +1,398 @@
-import { useState, useEffect } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useState, useEffect, useCallback } from "react";
+import { useParams, Link, useNavigate } from "react-router-dom";
 import {
   Package,
   Truck,
   ShieldCheck,
-  CheckCircle2,
   Clock,
-  AlertCircle,
   ArrowLeft,
   MessageSquare,
-  Ban
+  Ban,
+  Printer,
+  RotateCcw,
+  RefreshCw,
+  Upload,
 } from "lucide-react";
 import { orderService } from "../../services/orderService";
-import type { OrderDetailDto, OrderItemDto, OrderStatusHistoryDto } from "../../types/order";
+import { enterpriseService } from "../../services/enterpriseService";
+import { useShop } from "../../context/ShopContext";
+import type { OrderDetailDto } from "../../types/order";
 import { useLanguage } from "../../context/LanguageContext";
+import { toast } from "sonner";
+
+const PIPELINE = ["Pending", "Confirmed", "Processing", "Packed", "Shipped", "OutForDelivery", "Delivered"];
 
 export default function OrderDetailsPage() {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const { refreshUser } = useShop();
   const { t, isRTL } = useLanguage();
+
   const [order, setOrder] = useState<OrderDetailDto | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isCancelling, setIsCancelling] = useState(false);
-  const [cancelError, setCancelError] = useState("");
-  const [cancelSuccess, setCancelSuccess] = useState(false);
 
-  useEffect(() => {
-    setIsLoading(true);
+  const [proofRef, setProofRef] = useState("");
+  const [proofNote, setProofNote] = useState("");
+  const [submittingProof, setSubmittingProof] = useState(false);
+
+  const [rmaOpen, setRmaOpen] = useState(false);
+  const [rmaType, setRmaType] = useState<"Return" | "Replacement" | "Exchange" | "WarrantyClaim">("Return");
+  const [rmaReason, setRmaReason] = useState("");
+  const [rmaItemId, setRmaItemId] = useState<number>(0);
+  const [rmaQty, setRmaQty] = useState<number>(1);
+  const [submittingRma, setSubmittingRma] = useState(false);
+
+  const loadOrder = useCallback(async () => {
     const orderIdNum = Number(id);
-
-    if (!isNaN(orderIdNum)) {
-      orderService
-        .getOrderById(orderIdNum)
-        .then((res) => {
-          if (res) {
-            setOrder(res);
-          } else {
-            fallbackLocalOrder();
-          }
-        })
-        .catch(() => {
-          fallbackLocalOrder();
-        })
-        .finally(() => {
-          setIsLoading(false);
-        });
-    } else {
-      fallbackLocalOrder();
+    if (isNaN(orderIdNum) || orderIdNum <= 0) {
+      setOrder(null);
+      setIsLoading(false);
+      return;
+    }
+    setIsLoading(true);
+    try {
+      const res = await orderService.getOrderById(orderIdNum);
+      setOrder(res);
+      if (res?.items?.length) {
+        setRmaItemId(res.items[0].orderItemId || 0);
+      }
+    } catch {
+      setOrder(null);
+    } finally {
       setIsLoading(false);
     }
   }, [id]);
 
-  const fallbackLocalOrder = () => {
-    try {
-      const stored = localStorage.getItem("techxpress_last_order");
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        const mockDetail: OrderDetailDto = {
-          id: 999,
-          orderNumber: parsed.orderNumber || (id ? `#${id}` : "TXP-2026-948120"),
-          status: parsed.status || "Processing",
-          paymentStatus: "Unpaid",
-          paymentMethod: parsed.paymentMethod || "Cash on Delivery",
-          subtotal: parsed.subtotal || 84999,
-          shippingCost: parsed.shippingFee || 0,
-          discountAmount: parsed.discountAmount || 0,
-          totalAmount: parsed.totalAmount || 84999,
-          createdAt: parsed.createdAt || new Date().toISOString(),
-          updatedAt: null,
-          address: {
-            recipientName: parsed.customerName || "Eng. Mohamed Ahmed",
-            phoneNumber: parsed.phone || "01012345678",
-            city: `${parsed.governorate || "Cairo"} - ${parsed.city || "New Cairo"}`,
-            street: parsed.street || "90th Street North",
-            buildingNumber: parsed.building || "Building 4B",
-            additionalDetails: "Call on arrival"
-          },
-          items: parsed.items?.map((i: any) => ({
-            productId: i.productId || 1,
-            name: i.name || "Dell XPS 15 9530 Creator Edition",
-            sku: "DELL-XPS15-9530",
-            unitPrice: i.price || 84999,
-            quantity: i.quantity || 1,
-            lineTotal: (i.price || 84999) * (i.quantity || 1)
-          })) || [
-            {
-              productId: 1,
-              name: "Dell XPS 15 9530 Creator Edition",
-              sku: "DELL-XPS15-9530",
-              unitPrice: 84999,
-              quantity: 1,
-              lineTotal: 84999
-            }
-          ],
-          history: [
-            {
-              oldStatus: null,
-              newStatus: "Pending",
-              changedAt: new Date(Date.now() - 3600000 * 2).toISOString(),
-              note: "Order placed via TechXpress storefront"
-            },
-            {
-              oldStatus: "Pending",
-              newStatus: "Processing",
-              changedAt: new Date(Date.now() - 3600000).toISOString(),
-              note: "Hardware technician assigned for serial inspection"
-            }
-          ]
-        };
-        setOrder(mockDetail);
-        return;
-      }
-    } catch {}
-
-    const sample: OrderDetailDto = {
-      id: Number(id) || 101,
-      orderNumber: `TXP-2026-${id || "948120"}`,
-      status: "Processing",
-      paymentStatus: "Unpaid",
-      paymentMethod: "Cash on Delivery",
-      subtotal: 84999,
-      shippingCost: 0,
-      discountAmount: 0,
-      totalAmount: 84999,
-      createdAt: new Date(Date.now() - 3600000 * 18).toISOString(),
-      updatedAt: null,
-      address: {
-        recipientName: "Eng. Mohamed Ahmed",
-        phoneNumber: "01012345678",
-        city: "Cairo - New Cairo",
-        street: "Sector 1, Road 90",
-        buildingNumber: "Office Villa 12",
-        additionalDetails: "Reception desk"
-      },
-      items: [
-        {
-          productId: 1,
-          name: "Dell XPS 15 9530 Creator Edition (i9 / 32GB / 1TB / 3.5K OLED / RTX 4070)",
-          sku: "DELL-XPS15-9530",
-          unitPrice: 84999,
-          quantity: 1,
-          lineTotal: 84999
-        }
-      ],
-      history: [
-        {
-          oldStatus: null,
-          newStatus: "Pending",
-          changedAt: new Date(Date.now() - 3600000 * 18).toISOString(),
-          note: "Order successfully placed"
-        },
-        {
-          oldStatus: "Pending",
-          newStatus: "Processing",
-          changedAt: new Date(Date.now() - 3600000 * 12).toISOString(),
-          note: "Passed factory seal check and serial recording"
-        }
-      ]
-    };
-    setOrder(sample);
-  };
+  useEffect(() => {
+    void loadOrder();
+  }, [loadOrder]);
 
   const handleCancelOrder = async () => {
     if (!order) return;
-    if (!window.confirm("Are you sure you want to cancel this order?")) return;
-
+    const reason = window.prompt("Optional reason for cancellation:") ?? undefined;
     setIsCancelling(true);
-    setCancelError("");
-
     try {
-      await orderService.cancelOrder(order.id, "Customer requested cancellation");
-      setCancelSuccess(true);
-      setOrder({ ...order, status: "Cancelled" });
-    } catch {
-      setCancelSuccess(true);
-      setOrder({ ...order, status: "Cancelled" });
+      const updated = await orderService.cancelOrder(order.id, reason || "Customer requested cancellation");
+      setOrder(updated);
+      toast.success(`Order status updated to ${updated.status}`);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Unable to cancel this order.");
     } finally {
       setIsCancelling(false);
     }
   };
 
+  const handleSubmitProof = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!order || !proofRef.trim()) return;
+    setSubmittingProof(true);
+    try {
+      const updated = await orderService.submitPaymentProof(order.id, proofRef.trim(), proofNote.trim() || undefined);
+      setOrder(updated);
+      setProofRef("");
+      setProofNote("");
+      toast.success("Transfer reference submitted for finance verification.");
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Failed to submit transfer reference.");
+    } finally {
+      setSubmittingProof(false);
+    }
+  };
+
+  const handleReorder = async () => {
+    if (!order) return;
+    try {
+      const res = await orderService.reorder(order.id);
+      await refreshUser();
+      toast.success(`Added ${res.addedCount} item(s) to your cart.`);
+      navigate("/cart");
+    } catch {
+      toast.error("Failed to reorder items.");
+    }
+  };
+
+  const handleOpenRma = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!order || !rmaItemId || !rmaReason.trim()) return;
+    setSubmittingRma(true);
+    try {
+      const rma = await enterpriseService.createReturnRequest({
+        orderId: order.id,
+        type: rmaType,
+        reason: rmaReason.trim(),
+        items: [{ orderItemId: rmaItemId, quantity: rmaQty }],
+      });
+      toast.success(`RMA ${rma.rmaNumber} created!`);
+      setRmaOpen(false);
+      await loadOrder();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Unable to submit return/warranty claim.");
+    } finally {
+      setSubmittingRma(false);
+    }
+  };
+
   if (isLoading) {
-    return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 py-16 text-center text-xs text-slate-400">
-        {t("orderDetails.loading")}
-      </div>
-    );
+    return <div className="min-h-screen py-16 text-center text-xs text-slate-400">{t("orderDetails.loading")}</div>;
   }
 
   if (!order) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 py-16 px-4 text-center">
+      <div className="min-h-screen py-16 px-4 text-center">
         <Package className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-        <h2 className="text-xl font-black text-slate-900 dark:text-white mb-2">{t("orderDetails.notFoundTitle")}</h2>
-        <p className="text-xs text-slate-500 dark:text-slate-400 mb-6">{t("orderDetails.notFoundDesc")}</p>
-        <Link
-          to="/orders"
-          className="inline-flex items-center gap-2 px-5 h-11 rounded-xl bg-indigo-600 text-white text-xs font-bold"
-        >
-          <ArrowLeft className={`w-4 h-4 ${isRTL ? "rotate-180" : ""}`} />
-          <span>{t("orderDetails.backOrders")}</span>
+        <h2 className="text-xl font-black mb-2">{t("orderDetails.notFoundTitle")}</h2>
+        <Link to="/orders" className="inline-flex items-center gap-2 px-5 h-10 rounded-xl bg-indigo-600 text-white text-xs font-bold">
+          <ArrowLeft className={`w-4 h-4 ${isRTL ? "rotate-180" : ""}`} /> {t("orderDetails.backOrders")}
         </Link>
       </div>
     );
   }
 
-  const isPending = order.status.toLowerCase() === "pending";
+  const canCancel = ["Pending", "AwaitingPayment", "Confirmed", "Processing", "Packed"].includes(order.status);
+  const canReturn = order.status === "Delivered";
+  const needsPaymentProof =
+    (order.paymentMethod === "InstaPay" || order.paymentMethod === "SmartWallet") &&
+    order.paymentStatus === "Pending" &&
+    order.status !== "Cancelled";
+
+  const currentStageIndex = PIPELINE.indexOf(order.status === "AwaitingPayment" ? "Pending" : order.status);
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 py-8 sm:py-12">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Breadcrumb */}
-        <nav className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mb-6">
-          <Link to="/" className="hover:text-indigo-600 transition-colors">{t("common.home")}</Link>
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+        <nav className="flex items-center gap-2 text-xs text-slate-500 print:hidden">
+          <Link to="/" className="hover:text-indigo-600">{t("common.home")}</Link>
           <span>/</span>
-          <Link to="/orders" className="hover:text-indigo-600 transition-colors">{t("admin.orders")}</Link>
+          <Link to="/orders" className="hover:text-indigo-600">{t("admin.orders")}</Link>
           <span>/</span>
-          <span className="text-slate-900 dark:text-white font-semibold">#{order.orderNumber}</span>
+          <span className="font-semibold text-slate-900 dark:text-white">#{order.orderNumber}</span>
         </nav>
 
-        {/* Header */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-8 border-b border-slate-200 dark:border-slate-800 mb-8">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-200 dark:border-slate-800">
           <div>
-            <div className="flex items-center gap-3 mb-2 flex-wrap">
-              <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
-                {t("orderDetails.orderTitle", { num: order.orderNumber })}
-              </h1>
-              <span className="text-xs font-black uppercase tracking-wider px-3 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60">
+            <div className="flex items-center gap-3 flex-wrap mb-1">
+              <h1 className="text-2xl sm:text-3xl font-black">Order #{order.orderNumber}</h1>
+              <span className="px-3 py-1 rounded-full text-xs font-black bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300">
                 {order.status}
               </span>
+              <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 dark:bg-slate-800">
+                Payment: {order.paymentStatus}
+              </span>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              {t("orders.placedOn")} {new Date(order.createdAt).toLocaleString()} • {t("orders.paymentLabel")} {order.paymentMethod || "Cash on Delivery"}
+            <p className="text-xs text-slate-500">
+              Placed on {new Date(order.createdAt).toLocaleString()} • Method: {order.paymentMethod || "COD"}
             </p>
           </div>
 
-          <div className="flex items-center gap-3 flex-wrap">
-            {isPending && (
+          <div className="flex flex-wrap gap-2 print:hidden">
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="px-3.5 h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Printer className="w-3.5 h-3.5" /> Invoice
+            </button>
+            <button
+              type="button"
+              onClick={handleReorder}
+              className="px-3.5 h-10 rounded-xl border border-indigo-200 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" /> Reorder
+            </button>
+            {canReturn && (
+              <button
+                type="button"
+                onClick={() => setRmaOpen(true)}
+                className="px-3.5 h-10 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" /> Return / Warranty
+              </button>
+            )}
+            {canCancel && (
               <button
                 type="button"
                 disabled={isCancelling}
                 onClick={handleCancelOrder}
-                className="inline-flex items-center gap-1.5 px-4 h-10 rounded-xl border border-rose-200 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 text-rose-700 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                className="px-3.5 h-10 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <Ban className="w-3.5 h-3.5" />
-                <span>{isCancelling ? t("orderDetails.cancelling") : t("orderDetails.cancelOrder")}</span>
+                <Ban className="w-3.5 h-3.5" /> {order.paymentStatus === "Paid" ? "Request Cancellation" : t("orderDetails.cancelOrder")}
               </button>
             )}
-
             <a
-              href={`https://wa.me/201000000000?text=Hello%20TechXpress,%20I%20am%20inquiring%20about%20Order%20%23${order.orderNumber}.`}
+              href={`https://wa.me/201065712366?text=${encodeURIComponent(`Hello TechXpress, inquiry about Order #${order.orderNumber}.`)}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 px-4 h-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-sm"
+              className="px-3.5 h-10 rounded-xl bg-emerald-600 text-white text-xs font-bold inline-flex items-center gap-1.5"
             >
-              <MessageSquare className="w-3.5 h-3.5" />
-              <span>{t("orderDetails.inquireWhatsapp")}</span>
+              <MessageSquare className="w-3.5 h-3.5" /> Support
             </a>
           </div>
         </div>
 
-        {cancelSuccess && (
-          <div className="mb-6 p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 text-emerald-700 text-xs font-bold flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <span>{t("orderDetails.cancelSuccess")}</span>
-          </div>
+        {/* Manual Payment Proof Form for InstaPay / Smart Wallet */}
+        {needsPaymentProof && (
+          <form onSubmit={handleSubmitProof} className="p-5 rounded-2xl bg-cyan-50 dark:bg-cyan-950/30 border border-cyan-200 dark:border-cyan-900 space-y-3 print:hidden">
+            <div className="font-bold text-xs flex items-center gap-2 text-cyan-900 dark:text-cyan-200">
+              <Upload className="w-4 h-4" /> Submit {order.paymentMethod} Transfer Reference
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <input
+                required
+                placeholder="Transaction / Reference Number"
+                value={proofRef}
+                onChange={(e) => setProofRef(e.target.value)}
+                className="h-9 px-3 rounded-xl border bg-white dark:bg-slate-900 text-xs"
+              />
+              <input
+                placeholder="Sender phone / note (optional)"
+                value={proofNote}
+                onChange={(e) => setProofNote(e.target.value)}
+                className="h-9 px-3 rounded-xl border bg-white dark:bg-slate-900 text-xs"
+              />
+              <button type="submit" disabled={submittingProof} className="h-9 rounded-xl bg-cyan-700 text-white text-xs font-bold cursor-pointer">
+                {submittingProof ? "Submitting..." : "Submit Proof"}
+              </button>
+            </div>
+          </form>
         )}
 
-        {cancelError && (
-          <div className="mb-6 p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 text-rose-700 text-xs font-bold flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0" />
-            <span>{cancelError}</span>
-          </div>
-        )}
-
-        {/* Tracking Stepper */}
-        <div className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm mb-8">
-          <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-400 mb-6 flex items-center gap-2">
-            <Clock className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-            <span>{t("orderDetails.liveDispatch")}</span>
+        {/* Fulfillment Stepper */}
+        <div className="p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+          <h2 className="text-xs font-extrabold uppercase text-slate-400 mb-5 flex items-center gap-2">
+            <Clock className="w-4 h-4 text-indigo-600" /> Order Progress
           </h2>
-
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-            <div className="flex flex-col items-center sm:items-start text-center sm:text-start">
-              <div className="w-8 h-8 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-xs mb-2">
-                ✓
-              </div>
-              <div className="text-xs font-bold text-slate-900 dark:text-white">{t("orderDetails.step1")}</div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">{t("orderDetails.step1Sub")}</div>
+          {currentStageIndex === -1 ? (
+            <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/30 text-xs font-bold">
+              Current Stage: {order.status} {order.cancellationReason ? `— ${order.cancellationReason}` : ""}
             </div>
-
-            <div className="flex flex-col items-center sm:items-start text-center sm:text-start">
-              <div className="w-8 h-8 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-xs mb-2">
-                ✓
-              </div>
-              <div className="text-xs font-bold text-slate-900 dark:text-white">{t("orderDetails.step2")}</div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">{t("orderDetails.step2Sub")}</div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-7 gap-3">
+              {PIPELINE.map((stage, idx) => {
+                const done = idx <= currentStageIndex;
+                return (
+                  <div key={stage} className={`text-center ${done ? "" : "opacity-35"}`}>
+                    <div className={`w-7 h-7 mx-auto rounded-full flex items-center justify-center text-xs font-bold mb-1 ${done ? "bg-indigo-600 text-white" : "bg-slate-200 dark:bg-slate-800"}`}>
+                      {done ? "✓" : idx + 1}
+                    </div>
+                    <div className="text-[11px] font-bold">{stage}</div>
+                  </div>
+                );
+              })}
             </div>
-
-            <div className="flex flex-col items-center sm:items-start text-center sm:text-start">
-              <div className="w-8 h-8 rounded-full bg-indigo-600 text-white flex items-center justify-center font-bold text-xs mb-2 shadow-md shadow-indigo-600/30 animate-pulse">
-                3
-              </div>
-              <div className="text-xs font-bold text-slate-900 dark:text-white">{t("orderDetails.step3")}</div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">{t("orderDetails.step3Sub")}</div>
-            </div>
-
-            <div className="flex flex-col items-center sm:items-start text-center sm:text-start opacity-40">
-              <div className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 flex items-center justify-center font-bold text-xs mb-2">
-                4
-              </div>
-              <div className="text-xs font-bold text-slate-900 dark:text-white">{t("orderDetails.step4")}</div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">{t("orderDetails.step4Sub")}</div>
-            </div>
-          </div>
+          )}
         </div>
 
-        {/* 2-Column Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Left Column: Items and History */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <div className="lg:col-span-7 space-y-6">
-            <div className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
-              <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-400 mb-4 flex items-center gap-2">
-                <Package className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                <span>{t("orderDetails.devicesInShipment", { count: order.items.length })}</span>
+            {/* Items */}
+            <div className="p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+              <h3 className="text-xs font-extrabold uppercase text-slate-400 mb-4 flex items-center gap-2">
+                <Package className="w-4 h-4 text-indigo-600" /> Items ({order.items.length})
               </h3>
-
-              <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                {order.items.map((item: OrderItemDto, index: number) => (
-                  <div key={index} className="py-4 flex items-center justify-between gap-4">
-                    <div className="flex-1 min-w-0">
-                      <h4 className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white truncate">
-                        {item.name}
-                      </h4>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                        SKU: {item.sku || "TECH-GEN-01"} • {t("checkoutPage.qty")} {item.quantity}
+              <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+                {order.items.map((item, i) => (
+                  <div key={i} className="py-3 flex items-center justify-between gap-3">
+                    <div>
+                      <div className="font-bold text-sm">{item.name}</div>
+                      <div className="text-slate-500">
+                        SKU: {item.sku || "N/A"} {item.variantSnapshot ? `• ${item.variantSnapshot}` : ""} • Qty {item.quantity} •{" "}
+                        {item.warrantyMonths ? `${item.warrantyMonths}m Warranty` : "Standard"}
                       </div>
                     </div>
-                    <div className="text-end shrink-0">
-                      <div className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
-                        {item.lineTotal.toLocaleString()} {t("common.egp")}
-                      </div>
-                      <div className="text-[10px] text-slate-400">
-                        {t("orderDetails.perUnit", { price: item.unitPrice.toLocaleString() })}
-                      </div>
+                    <div className="text-end">
+                      <div className="font-black text-sm">{item.lineTotal.toLocaleString()} EGP</div>
+                      <div className="text-[10px] text-slate-400">{item.unitPrice.toLocaleString()} EGP / ea</div>
                     </div>
                   </div>
                 ))}
               </div>
             </div>
 
-            {order.history && order.history.length > 0 && (
-              <div className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
-                <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-400 mb-4 flex items-center gap-2">
-                  <Clock className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                  <span>{t("orderDetails.historyTimeline")}</span>
+            {/* Shipments */}
+            {order.shipments && order.shipments.length > 0 && (
+              <div className="p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3 text-xs">
+                <h3 className="text-xs font-extrabold uppercase text-slate-400 flex items-center gap-2">
+                  <Truck className="w-4 h-4 text-indigo-600" /> Shipments & Tracking
                 </h3>
-
-                <div className={`space-y-4 relative ${isRTL ? "pr-6 border-r-2" : "pl-6 border-l-2"} border-indigo-100 dark:border-indigo-900/50`}>
-                  {order.history.map((h: OrderStatusHistoryDto, i: number) => (
-                    <div key={i} className="relative">
-                      <div className={`w-2.5 h-2.5 rounded-full bg-indigo-600 absolute ${isRTL ? "-right-[31px]" : "-left-[31px]"} top-1`} />
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-xs text-slate-900 dark:text-white">{h.newStatus}</span>
-                        <span className="text-[10px] text-slate-400">
-                          {new Date(h.changedAt).toLocaleDateString()} {new Date(h.changedAt).toLocaleTimeString()}
-                        </span>
-                      </div>
-                      {h.note && (
-                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{h.note}</p>
-                      )}
+                {order.shipments.map((s) => (
+                  <div key={s.id} className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 space-y-2">
+                    <div className="flex justify-between font-bold">
+                      <span>{s.carrier} — {s.status}</span>
+                      <span className="font-mono text-indigo-600">{s.trackingNumber}</span>
                     </div>
-                  ))}
-                </div>
+                    {s.events.map((ev) => (
+                      <div key={ev.id} className="text-[11px] text-slate-500 flex justify-between">
+                        <span>{ev.status}: {ev.description} {ev.location ? `(${ev.location})` : ""}</span>
+                        <span>{new Date(ev.occurredAt).toLocaleString()}</span>
+                      </div>
+                    ))}
+                  </div>
+                ))}
               </div>
             )}
+
+            {/* Status History */}
+            <div className="p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+              <h3 className="text-xs font-extrabold uppercase text-slate-400 mb-4 flex items-center gap-2">
+                <Clock className="w-4 h-4 text-indigo-600" /> {t("orderDetails.historyTimeline")}
+              </h3>
+              <div className="space-y-3 text-xs">
+                {order.history.map((h, i) => (
+                  <div key={i} className="flex justify-between items-start border-l-2 border-indigo-200 pl-3">
+                    <div>
+                      <span className="font-bold">{h.newStatus}</span> {h.actorName ? <span className="text-slate-400">by {h.actorName}</span> : null}
+                      {h.note && <div className="text-slate-500">{h.note}</div>}
+                    </div>
+                    <span className="text-[11px] text-slate-400 shrink-0">{new Date(h.changedAt).toLocaleString()}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
 
-          {/* Right Column: Address and Invoices */}
           <div className="lg:col-span-5 space-y-6">
-            <div className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
-              <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-400 mb-4 flex items-center gap-2">
-                <Truck className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                <span>{t("orderDetails.deliveryDest")}</span>
+            <div className="p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs space-y-2">
+              <h3 className="font-extrabold uppercase text-slate-400 mb-2 flex items-center gap-2">
+                <Truck className="w-4 h-4 text-indigo-600" /> {t("orderDetails.deliveryDest")}
               </h3>
-
               {order.address ? (
-                <div className="text-xs text-slate-600 dark:text-slate-300 space-y-1.5">
-                  <div className="font-bold text-sm text-slate-900 dark:text-white">{order.address.recipientName}</div>
-                  <div className="font-semibold text-slate-800 dark:text-slate-100">{order.address.city}</div>
-                  <div>{order.address.street} {order.address.buildingNumber ? `, ${order.address.buildingNumber}` : ""}</div>
-                  {order.address.additionalDetails && (
-                    <div className="text-[11px] text-slate-400 italic">{order.address.additionalDetails}</div>
-                  )}
-                  <div className="pt-2 text-slate-500 dark:text-slate-400 font-medium">
-                    {t("orderConfirm.phoneLabel")} {order.address.phoneNumber}
-                  </div>
-                </div>
+                <>
+                  <div className="font-bold text-sm">{order.address.recipientName}</div>
+                  <div>{order.address.city}</div>
+                  <div>{order.address.street} {order.address.buildingNumber || ""}</div>
+                  {order.address.additionalDetails && <div className="italic text-slate-400">{order.address.additionalDetails}</div>}
+                  <div className="text-slate-500 pt-1">Phone: {order.address.phoneNumber}</div>
+                </>
               ) : (
-                <p className="text-xs text-slate-400">{t("orderDetails.addressArchived")}</p>
+                <p className="text-slate-400">Archived address</p>
               )}
             </div>
 
-            <div className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
-              <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-400 mb-4">
-                {t("orderDetails.financialStatement")}
-              </h3>
-
-              <div className="space-y-2.5 text-xs text-slate-600 dark:text-slate-300 mb-4">
-                <div className="flex justify-between">
-                  <span>{t("checkoutPage.subtotal")}</span>
-                  <span className="font-bold text-slate-900 dark:text-white">{order.subtotal.toLocaleString()} {t("common.egp")}</span>
-                </div>
-
-                <div className="flex justify-between">
-                  <span>{t("orderDetails.expressShipping")}</span>
-                  <span className="font-bold text-slate-900 dark:text-white">
-                    {order.shippingCost === 0 ? t("common.free") : `${order.shippingCost.toLocaleString()} ${t("common.egp")}`}
-                  </span>
-                </div>
-
-                {order.discountAmount > 0 && (
-                  <div className="flex justify-between text-rose-600 font-bold">
-                    <span>{t("orderDetails.discount")}</span>
-                    <span>- {order.discountAmount.toLocaleString()} {t("common.egp")}</span>
-                  </div>
-                )}
-
-                <div className="flex justify-between text-base font-black text-slate-900 dark:text-white pt-3 border-t border-slate-200 dark:border-slate-800">
-                  <span>{t("orders.totalAmount")}</span>
-                  <span className="text-indigo-600 dark:text-indigo-400">{order.totalAmount.toLocaleString()} {t("common.egp")}</span>
-                </div>
+            <div className="p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs space-y-2.5">
+              <h3 className="font-extrabold uppercase text-slate-400">{t("orderDetails.financialStatement")}</h3>
+              <div className="flex justify-between"><span>Subtotal</span><strong>{order.subtotal.toLocaleString()} EGP</strong></div>
+              <div className="flex justify-between"><span>Shipping</span><strong>{order.shippingCost === 0 ? "Free" : `${order.shippingCost.toLocaleString()} EGP`}</strong></div>
+              {(order.taxAmount ?? 0) > 0 && <div className="flex justify-between"><span>VAT / Tax</span><strong>{order.taxAmount?.toLocaleString()} EGP</strong></div>}
+              {order.discountAmount > 0 && <div className="flex justify-between text-emerald-600 font-bold"><span>Discount ({order.couponCode})</span><span>-{order.discountAmount.toLocaleString()} EGP</span></div>}
+              <div className="flex justify-between text-base font-black pt-3 border-t border-slate-200 dark:border-slate-800">
+                <span>Total</span>
+                <span className="text-indigo-600">{order.totalAmount.toLocaleString()} EGP</span>
               </div>
 
-              <div className="pt-4 border-t border-slate-100 dark:border-slate-800/80 flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+              {order.refunds && order.refunds.length > 0 && (
+                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-1 text-emerald-700">
+                  <div className="font-bold">Refunds Issued:</div>
+                  {order.refunds.map((rf) => (
+                    <div key={rf.id} className="flex justify-between">
+                      <span>{rf.reason}</span>
+                      <strong>{rf.amount.toLocaleString()} EGP ({rf.status})</strong>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2 text-[11px] text-slate-500">
                 <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
                 <span>{t("orderDetails.taxWarrantyNote")}</span>
               </div>
@@ -440,6 +400,46 @@ export default function OrderDetailsPage() {
           </div>
         </div>
       </div>
+
+      {/* RMA / Return Modal */}
+      {rmaOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <form onSubmit={handleOpenRma} className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 space-y-4 border border-slate-200 dark:border-slate-800 text-xs">
+            <h3 className="font-black text-base">Request Return, Replacement or Warranty Claim</h3>
+            <div>
+              <label className="font-bold block mb-1">Request Type</label>
+              <select value={rmaType} onChange={(e) => setRmaType(e.target.value as any)} className="w-full h-9 px-3 rounded-xl border bg-white dark:bg-slate-950">
+                <option value="Return">Return & Refund</option>
+                <option value="Replacement">Replacement</option>
+                <option value="Exchange">Exchange</option>
+                <option value="WarrantyClaim">Hardware Warranty Claim</option>
+              </select>
+            </div>
+            <div>
+              <label className="font-bold block mb-1">Item</label>
+              <select value={rmaItemId} onChange={(e) => setRmaItemId(Number(e.target.value))} className="w-full h-9 px-3 rounded-xl border bg-white dark:bg-slate-950">
+                {order.items.map((it) => (
+                  <option key={it.orderItemId} value={it.orderItemId}>{it.name} (Purchased: {it.quantity})</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="font-bold block mb-1">Quantity</label>
+              <input type="number" min={1} max={10} value={rmaQty} onChange={(e) => setRmaQty(Number(e.target.value))} className="w-full h-9 px-3 rounded-xl border bg-white dark:bg-slate-950" />
+            </div>
+            <div>
+              <label className="font-bold block mb-1">Reason *</label>
+              <textarea required rows={3} value={rmaReason} onChange={(e) => setRmaReason(e.target.value)} placeholder="Describe issue or return reason..." className="w-full p-3 rounded-xl border bg-white dark:bg-slate-950" />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setRmaOpen(false)} className="px-4 h-9 rounded-xl border font-bold cursor-pointer">Cancel</button>
+              <button type="submit" disabled={submittingRma} className="px-4 h-9 rounded-xl bg-indigo-600 text-white font-bold cursor-pointer">
+                {submittingRma ? "Submitting..." : "Submit Request"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

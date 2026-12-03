@@ -10,6 +10,40 @@ export interface ProductSpecDto {
   value: string;
 }
 
+export interface ProductVariantDto {
+  id: number;
+  sku: string;
+  barcode?: string | null;
+  name: string;
+  color?: string | null;
+  storage?: string | null;
+  memory?: string | null;
+  condition: string;
+  warrantyMonths: number;
+  price: number;
+  discountPrice?: number | null;
+  finalPrice: number;
+  stockQuantity: number;
+  reservedQuantity: number;
+  availableQuantity: number;
+  inStock: boolean;
+  isDefault: boolean;
+  isActive: boolean;
+}
+
+export interface RelatedProductDto {
+  id: number;
+  name: string;
+  slug: string;
+  sku: string;
+  price: number;
+  discountPrice?: number | null;
+  finalPrice: number;
+  inStock: boolean;
+  primaryImageUrl?: string | null;
+  relationType: string;
+}
+
 export interface ProductListItemDto {
   id: number;
   name: string;
@@ -19,13 +53,21 @@ export interface ProductListItemDto {
   discountPrice?: number | null;
   finalPrice: number;
   stockQuantity: number;
+  reservedQuantity?: number;
+  availableQuantity?: number;
   inStock: boolean;
+  isActive?: boolean;
   brandId: number;
   brandName: string;
   categoryId: number;
   categoryName: string;
   primaryImageUrl?: string | null;
   soldCount: number;
+  warrantyMonths?: number;
+  condition?: string;
+  averageRating?: number;
+  reviewCount?: number;
+  isFeatured?: boolean;
   rating?: number;
   reviewsCount?: number;
   badge?: string;
@@ -42,6 +84,8 @@ export interface ProductDetailDto {
   discountPrice?: number | null;
   finalPrice: number;
   stockQuantity: number;
+  reservedQuantity?: number;
+  availableQuantity?: number;
   inStock: boolean;
   isActive: boolean;
   brandId: number;
@@ -52,11 +96,39 @@ export interface ProductDetailDto {
   specifications: ProductSpecDto[];
   createdAt: string;
   updatedAt?: string | null;
+  warrantyMonths?: number;
+  condition?: string;
+  lowStockThreshold?: number | null;
+  averageRating?: number;
+  reviewCount?: number;
+  isFeatured?: boolean;
+  variants?: ProductVariantDto[] | null;
+  relatedProducts?: RelatedProductDto[] | null;
   rating?: number;
   reviewsCount?: number;
   badge?: string;
   soldCount?: number;
   primaryImageUrl?: string | null;
+}
+
+export interface ProductFacetsDto {
+  minPrice: number;
+  maxPrice: number;
+  conditions: string[];
+  specifications: Record<string, string[]>;
+}
+
+export interface ProductReviewDto {
+  id: number;
+  productId: number;
+  productName: string;
+  authorName: string;
+  rating: number;
+  title?: string | null;
+  comment: string;
+  isVerifiedPurchase: boolean;
+  status: string;
+  createdAt: string;
 }
 
 export interface CategoryDto {
@@ -86,11 +158,14 @@ export interface ProductQuery {
   minPrice?: number;
   maxPrice?: number;
   inStock?: boolean;
+  condition?: string;
+  isFeatured?: boolean;
   spec?: string[];
-  sortBy?: 'price' | 'newest' | 'name' | 'popularity' | string;
-  sortDir?: 'asc' | 'desc';
+  sortBy?: "price" | "newest" | "name" | "popularity" | "rating" | string;
+  sortDir?: "asc" | "desc";
   page?: number;
   pageSize?: number;
+  includeInactive?: boolean;
 }
 
 export interface PagedResult<T> {

@@ -17,13 +17,22 @@ import {
 import { useShop } from "../../context/ShopContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { orderService } from "../../services/orderService";
+import { authService } from "../../services/authService";
+import { toast } from "sonner";
 import type { AddressDto } from "../../types/order";
 import { EGYPT_GOVERNORATES } from "../../types/cart";
 
 export default function ProfilePage() {
   const navigate = useNavigate();
-  const { user, isAuthenticated, isAdmin, logout } = useShop();
+  const { user, isAuthenticated, isAdmin, logout, refreshUser } = useShop();
   const { t, language, isRTL } = useLanguage();
+
+  const [editFullName, setEditFullName] = useState(user?.fullName || "");
+  const [editPhone, setEditPhone] = useState(user?.phoneNumber || "");
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [currPwd, setCurrPwd] = useState("");
+  const [newPwd, setNewPwd] = useState("");
+  const [savingPwd, setSavingPwd] = useState(false);
 
   const [activeTab, setActiveTab] = useState<"addresses" | "orders" | "account">("addresses");
   const [addresses, setAddresses] = useState<AddressDto[]>([]);
@@ -92,20 +101,8 @@ export default function ProfilePage() {
       setNewBuilding("");
       setNewNotes("");
       loadAddresses();
-    } catch {
-      const mockAddr: AddressDto = {
-        id: Date.now(),
-        recipientName: newRecipient.trim(),
-        phoneNumber: newPhone.trim(),
-        city: `${newGov} - ${newCity.trim()}`,
-        street: newStreet.trim(),
-        buildingNumber: newBuilding.trim() || null,
-        additionalDetails: newNotes.trim() || null,
-        isDefault: isDefault || addresses.length === 0,
-        isLocked: false
-      };
-      setAddresses([...addresses, mockAddr]);
-      setShowAddAddressModal(false);
+    } catch (err: any) {
+      setAddressError(err?.response?.data?.message || "Failed to save address.");
     } finally {
       setIsSavingAddress(false);
     }
@@ -115,8 +112,8 @@ export default function ProfilePage() {
     try {
       await orderService.deleteAddress(id);
       loadAddresses();
-    } catch {
-      setAddresses(addresses.filter((a) => a.id !== id));
+    } catch (err: any) {
+      setAddressError(err?.response?.data?.message || "Cannot delete address.");
     }
   };
 
@@ -384,43 +381,138 @@ export default function ProfilePage() {
           </div>
         )}
 
-        {/* Tab 3: Account Info */}
+        {/* Tab 3: Account Info & Security */}
         {activeTab === "account" && (
-          <div className="max-w-2xl bg-white dark:bg-slate-900 p-6 sm:p-8 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-6">
-            <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white pb-4 border-b border-slate-100 dark:border-slate-800/80">
-              {t("profile.credentialsTitle")}
-            </h3>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setSavingProfile(true);
+                try {
+                  await authService.updateProfile({
+                    fullName: editFullName.trim(),
+                    phoneNumber: editPhone.trim() || undefined,
+                  });
+                  await refreshUser();
+                  toast.success("Profile updated.");
+                } catch (err: any) {
+                  toast.error(err?.response?.data?.message || "Failed to update profile.");
+                } finally {
+                  setSavingProfile(false);
+                }
+              }}
+              className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4"
+            >
+              <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white pb-3 border-b border-slate-100 dark:border-slate-800">
+                {t("profile.credentialsTitle")}
+              </h3>
               <div>
-                <span className="font-bold text-slate-500 dark:text-slate-400 block mb-1">{t("auth.fullLegalName")}</span>
-                <div className="p-3 bg-slate-50 dark:bg-slate-950 rounded-xl font-bold text-slate-800 dark:text-slate-100 border border-slate-100 dark:border-slate-800/80">
-                  {user?.fullName || t("profile.notProvided")}
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                  {t("auth.fullLegalName")}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editFullName}
+                  onChange={(e) => setEditFullName(e.target.value)}
+                  className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-semibold bg-white dark:bg-slate-950"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                  Phone Number
+                </label>
+                <input
+                  type="tel"
+                  value={editPhone}
+                  onChange={(e) => setEditPhone(e.target.value)}
+                  className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-semibold bg-white dark:bg-slate-950"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3 text-xs pt-1">
+                <div>
+                  <span className="font-bold text-slate-500 block mb-1">{t("auth.emailAddress")}</span>
+                  <div className="p-2.5 bg-slate-50 dark:bg-slate-950 rounded-xl font-bold truncate border border-slate-100 dark:border-slate-800">
+                    {user?.email}
+                  </div>
+                </div>
+                <div>
+                  <span className="font-bold text-slate-500 block mb-1">{t("profile.assignedRole")}</span>
+                  <div className="p-2.5 bg-slate-50 dark:bg-slate-950 rounded-xl font-bold text-indigo-600 dark:text-indigo-400 border border-slate-100 dark:border-slate-800 truncate">
+                    {user?.roles?.join(", ") || t("auth.customer")}
+                  </div>
                 </div>
               </div>
-
-              <div>
-                <span className="font-bold text-slate-500 dark:text-slate-400 block mb-1">{t("auth.emailAddress")}</span>
-                <div className="p-3 bg-slate-50 dark:bg-slate-950 rounded-xl font-bold text-slate-800 dark:text-slate-100 border border-slate-100 dark:border-slate-800/80">
-                  {user?.email || "customer@techxpress.eg"}
-                </div>
+              <div className="flex items-center justify-between pt-2">
+                <Link to="/support" className="text-xs font-bold text-indigo-600 hover:underline">
+                  Need Help? Support Desk →
+                </Link>
+                <button
+                  type="submit"
+                  disabled={savingProfile}
+                  className="px-5 h-10 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                >
+                  {savingProfile ? "Saving..." : "Save Profile"}
+                </button>
               </div>
+            </form>
 
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (newPwd.length < 8) {
+                  toast.error("Password must be at least 8 characters and include a digit.");
+                  return;
+                }
+                setSavingPwd(true);
+                try {
+                  await authService.changePassword({ currentPassword: currPwd, newPassword: newPwd });
+                  setCurrPwd("");
+                  setNewPwd("");
+                  toast.success("Password changed successfully.");
+                } catch (err: any) {
+                  toast.error(err?.response?.data?.message || "Failed to change password.");
+                } finally {
+                  setSavingPwd(false);
+                }
+              }}
+              className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4"
+            >
+              <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white pb-3 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 text-emerald-600" /> Account Security
+              </h3>
               <div>
-                <span className="font-bold text-slate-500 dark:text-slate-400 block mb-1">{t("profile.securityTier")}</span>
-                <div className="p-3 bg-slate-50 dark:bg-slate-950 rounded-xl font-bold text-emerald-700 border border-slate-100 dark:border-slate-800/80 flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                  <span>{t("profile.sslProtected")}</span>
-                </div>
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                  Current Password
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={currPwd}
+                  onChange={(e) => setCurrPwd(e.target.value)}
+                  className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-800 text-xs bg-white dark:bg-slate-950"
+                />
               </div>
-
               <div>
-                <span className="font-bold text-slate-500 dark:text-slate-400 block mb-1">{t("profile.assignedRole")}</span>
-                <div className="p-3 bg-slate-50 dark:bg-slate-950 rounded-xl font-bold text-indigo-700 dark:text-indigo-300 border border-slate-100 dark:border-slate-800/80">
-                  {user?.roles?.join(", ") || t("auth.customer")}
-                </div>
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                  New Password (min 8 chars + number)
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={newPwd}
+                  onChange={(e) => setNewPwd(e.target.value)}
+                  className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-800 text-xs bg-white dark:bg-slate-950"
+                />
               </div>
-            </div>
+              <button
+                type="submit"
+                disabled={savingPwd}
+                className="px-5 h-10 rounded-xl bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                {savingPwd ? "Updating..." : "Update Password"}
+              </button>
+            </form>
           </div>
         )}
 

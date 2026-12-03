@@ -1,7 +1,9 @@
-﻿using backend.Data;
+using System.Security.Claims;
+using backend.Data;
 using backend.DTOs.Products;
 using backend.Helpers;
 using backend.Models;
+using backend.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -13,14 +15,22 @@ namespace backend.Controllers;
 public class CategoriesController : ControllerBase
 {
     private readonly TechXpressDbContext _db;
-    public CategoriesController(TechXpressDbContext db) => _db = db;
+    private readonly AuditLogService _audit;
 
-    /// <summary>قائمة مسطّحة (الفرونت يبني الشجرة من ParentCategoryId).</summary>
+    public CategoriesController(TechXpressDbContext db, AuditLogService audit)
+    {
+        _db = db;
+        _audit = audit;
+    }
+
+    private bool CanViewInactive => Permissions.UserHasPermission(User, Permissions.ProductsView) ||
+                                    Permissions.UserHasPermission(User, Permissions.CategoriesManage);
+
     [HttpGet]
     public async Task<ActionResult<List<CategoryDto>>> List([FromQuery] bool includeInactive = false)
     {
         var q = _db.Categories.AsNoTracking().AsQueryable();
-        if (!(includeInactive && User.IsInRole(Roles.Admin))) q = q.Where(c => c.IsActive);
+        if (!(includeInactive && CanViewInactive)) q = q.Where(c => c.IsActive);
         return await q.OrderBy(c => c.Name)
             .Select(c => new CategoryDto(c.Id, c.Name, c.Slug, c.ParentCategoryId, c.IsActive,
                 c.Products.Count(p => p.IsActive)))
@@ -34,12 +44,12 @@ public class CategoriesController : ControllerBase
             .Select(c => new CategoryDto(c.Id, c.Name, c.Slug, c.ParentCategoryId, c.IsActive,
                 c.Products.Count(p => p.IsActive)))
             .FirstOrDefaultAsync();
-        if (dto is null || (!dto.IsActive && !User.IsInRole(Roles.Admin)))
+        if (dto is null || (!dto.IsActive && !CanViewInactive))
             return NotFound(ApiResponse.Fail("Category not found."));
         return Ok(dto);
     }
 
-    [Authorize(Roles = Roles.Admin)]
+    [Authorize(Policy = Permissions.CategoriesManage)]
     [HttpPost]
     public async Task<IActionResult> Create(CategoryUpsertRequest req)
     {
@@ -59,11 +69,20 @@ public class CategoriesController : ControllerBase
         };
         _db.Categories.Add(c);
         await _db.SaveChangesAsync();
+
+        await _audit.LogAsync(
+            User.FindFirstValue(ClaimTypes.NameIdentifier),
+            User.FindFirstValue(ClaimTypes.Email),
+            string.Join(",", User.FindAll(ClaimTypes.Role).Select(r => r.Value)),
+            "CategoryCreated", "Category", c.Id.ToString(),
+            null, new { c.Name, c.Slug, c.IsActive }, null,
+            HttpContext.Connection.RemoteIpAddress?.ToString());
+
         return CreatedAtAction(nameof(Get), new { id = c.Id },
             new CategoryDto(c.Id, c.Name, c.Slug, c.ParentCategoryId, c.IsActive, 0));
     }
 
-    [Authorize(Roles = Roles.Admin)]
+    [Authorize(Policy = Permissions.CategoriesManage)]
     [HttpPut("{id:int}")]
     public async Task<IActionResult> Update(int id, CategoryUpsertRequest req)
     {
@@ -72,6 +91,8 @@ public class CategoriesController : ControllerBase
 
         var error = await ValidateAsync(req, id);
         if (error is not null) return error;
+
+        var before = new { c.Name, c.Slug, c.ParentCategoryId, c.IsActive };
 
         if (!string.IsNullOrWhiteSpace(req.Slug))
         {
@@ -84,11 +105,19 @@ public class CategoriesController : ControllerBase
         c.IsActive = req.IsActive;
         await _db.SaveChangesAsync();
 
+        await _audit.LogAsync(
+            User.FindFirstValue(ClaimTypes.NameIdentifier),
+            User.FindFirstValue(ClaimTypes.Email),
+            string.Join(",", User.FindAll(ClaimTypes.Role).Select(r => r.Value)),
+            "CategoryUpdated", "Category", c.Id.ToString(),
+            before, new { c.Name, c.Slug, c.ParentCategoryId, c.IsActive }, null,
+            HttpContext.Connection.RemoteIpAddress?.ToString());
+
         return Ok(new CategoryDto(c.Id, c.Name, c.Slug, c.ParentCategoryId, c.IsActive,
             await _db.Products.CountAsync(p => p.CategoryId == id && p.IsActive)));
     }
 
-    [Authorize(Roles = Roles.Admin)]
+    [Authorize(Policy = Permissions.CategoriesManage)]
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id)
     {
@@ -98,8 +127,19 @@ public class CategoriesController : ControllerBase
             return Conflict(ApiResponse.Fail("Category still has products. Move or delete them first."));
         if (await _db.Categories.AnyAsync(x => x.ParentCategoryId == id))
             return Conflict(ApiResponse.Fail("Category has sub-categories. Move or delete them first."));
+
+        var before = new { c.Name, c.Slug };
         _db.Categories.Remove(c);
         await _db.SaveChangesAsync();
+
+        await _audit.LogAsync(
+            User.FindFirstValue(ClaimTypes.NameIdentifier),
+            User.FindFirstValue(ClaimTypes.Email),
+            string.Join(",", User.FindAll(ClaimTypes.Role).Select(r => r.Value)),
+            "CategoryDeleted", "Category", id.ToString(),
+            before, null, null,
+            HttpContext.Connection.RemoteIpAddress?.ToString());
+
         return NoContent();
     }
 
@@ -111,7 +151,6 @@ public class CategoriesController : ControllerBase
             if (!await _db.Categories.AnyAsync(x => x.Id == parentId))
                 return BadRequest(ApiResponse.Fail("Parent category does not exist."));
 
-            // منع الدوائر: لو الأب الجديد هو واحد من أحفاد التصنيف ده.
             if (id is int selfId)
             {
                 int? cursor = parentId;

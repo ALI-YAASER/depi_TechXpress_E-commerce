@@ -1,3 +1,4 @@
+using System.Data;
 using backend.Data;
 using backend.DTOs.Payments;
 using backend.Helpers;
@@ -18,13 +19,25 @@ public class StripeService
 {
     private readonly TechXpressDbContext _db;
     private readonly IConfiguration _config;
+    private readonly IHostEnvironment _env;
     private readonly ILogger<StripeService> _logger;
+    private readonly InventoryService _inventory;
+    private readonly NotificationService _notifications;
 
-    public StripeService(TechXpressDbContext db, IConfiguration config, ILogger<StripeService> logger)
+    public StripeService(
+        TechXpressDbContext db,
+        IConfiguration config,
+        IHostEnvironment env,
+        ILogger<StripeService> logger,
+        InventoryService inventory,
+        NotificationService notifications)
     {
         _db = db;
         _config = config;
+        _env = env;
         _logger = logger;
+        _inventory = inventory;
+        _notifications = notifications;
     }
 
     private string? GetSecretKey() => _config["Stripe:SecretKey"]?.Trim();
@@ -43,6 +56,37 @@ public class StripeService
         return string.IsNullOrWhiteSpace(key) ? null : new StripeClient(key);
     }
 
+    private bool IsAllowedRedirectUrl(string candidateUrl)
+    {
+        if (!Uri.TryCreate(candidateUrl, UriKind.Absolute, out var uri))
+            return false;
+        if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
+            return false;
+
+        var allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var corsOrigins = _config.GetSection("Cors:AllowedOrigins").Get<string[]>();
+        if (corsOrigins is not null)
+        {
+            foreach (var o in corsOrigins)
+            {
+                if (Uri.TryCreate(o, UriKind.Absolute, out var parsed))
+                    allowed.Add(parsed.GetLeftPart(UriPartial.Authority));
+            }
+        }
+
+        foreach (var cfgKey in new[] { "Stripe:SuccessUrl", "Stripe:CancelUrl" })
+        {
+            var raw = _config[cfgKey];
+            if (!string.IsNullOrWhiteSpace(raw) && Uri.TryCreate(raw.Replace("{ORDER_NUMBER}", "X"), UriKind.Absolute, out var parsed))
+                allowed.Add(parsed.GetLeftPart(UriPartial.Authority));
+        }
+
+        if (allowed.Count == 0)
+            allowed.Add("http://localhost:5173");
+
+        return allowed.Contains(uri.GetLeftPart(UriPartial.Authority));
+    }
+
     public async Task<StripeActionResult<CreateStripeSessionResponse>> CreateCheckoutSessionAsync(
         string userId, CreateStripeSessionRequest req)
     {
@@ -51,7 +95,7 @@ public class StripeService
         {
             return StripeActionResult<CreateStripeSessionResponse>.Fail(
                 StatusCodes.Status503ServiceUnavailable,
-                "Stripe is not configured. Set Stripe:SecretKey (sk_test_...) in user-secrets or appsettings.Development.json.");
+                "Stripe is not configured. Set Stripe:SecretKey (sk_test_...) in user-secrets or environment variables.");
         }
 
         var order = await _db.Orders
@@ -68,8 +112,8 @@ public class StripeService
         if (order.PaymentStatus == PaymentStatuses.Paid)
             return StripeActionResult<CreateStripeSessionResponse>.Fail(StatusCodes.Status409Conflict, "Order is already paid.");
 
-        var payment = order.Payments.FirstOrDefault(p => p.Provider == PaymentProviders.Stripe);
-        if (payment is null)
+        var stripePayment = order.Payments.FirstOrDefault(p => p.Provider == PaymentProviders.Stripe);
+        if (stripePayment is null)
             return StripeActionResult<CreateStripeSessionResponse>.Fail(StatusCodes.Status400BadRequest, "This order is not configured for Stripe payment.");
 
         var currency = (_config["Stripe:Currency"] ?? "egp").Trim().ToLowerInvariant();
@@ -83,35 +127,67 @@ public class StripeService
         var cancelUrl = (string.IsNullOrWhiteSpace(req.CancelUrl) ? defaultCancel : req.CancelUrl.Trim())
             .Replace("{ORDER_NUMBER}", order.OrderNumber);
 
-        var lineItems = order.OrderItems.Select(item => new SessionLineItemOptions
+        if (!IsAllowedRedirectUrl(successUrl) || !IsAllowedRedirectUrl(cancelUrl))
         {
-            Quantity = item.Quantity,
-            PriceData = new SessionLineItemPriceDataOptions
-            {
-                Currency = currency,
-                UnitAmount = (long)Math.Round(item.UnitPrice * 100m, MidpointRounding.AwayFromZero),
-                ProductData = new SessionLineItemPriceDataProductDataOptions
-                {
-                    Name = item.ProductNameSnapshot
-                }
-            }
-        }).ToList();
+            return StripeActionResult<CreateStripeSessionResponse>.Fail(
+                StatusCodes.Status400BadRequest,
+                "Invalid redirect URL origin.");
+        }
 
-        if (order.ShippingCost > 0)
+        // Charge exact authoritative Order.TotalAmount as a balanced line item breakdown or single total
+        // when discounts/taxes apply, ensuring Stripe total always equals order.TotalAmount.
+        List<SessionLineItemOptions> lineItems;
+        if (order.DiscountAmount > 0)
         {
-            lineItems.Add(new SessionLineItemOptions
+            lineItems = new List<SessionLineItemOptions>
             {
-                Quantity = 1,
+                new()
+                {
+                    Quantity = 1,
+                    PriceData = new SessionLineItemPriceDataOptions
+                    {
+                        Currency = currency,
+                        UnitAmount = (long)Math.Round(order.TotalAmount * 100m, MidpointRounding.AwayFromZero),
+                        ProductData = new SessionLineItemPriceDataProductDataOptions
+                        {
+                            Name = $"TechXpress Order #{order.OrderNumber}"
+                        }
+                    }
+                }
+            };
+        }
+        else
+        {
+            lineItems = order.OrderItems.Select(item => new SessionLineItemOptions
+            {
+                Quantity = item.Quantity,
                 PriceData = new SessionLineItemPriceDataOptions
                 {
                     Currency = currency,
-                    UnitAmount = (long)Math.Round(order.ShippingCost * 100m, MidpointRounding.AwayFromZero),
+                    UnitAmount = (long)Math.Round(item.UnitPrice * 100m, MidpointRounding.AwayFromZero),
                     ProductData = new SessionLineItemPriceDataProductDataOptions
                     {
-                        Name = "Shipping Fee"
+                        Name = item.ProductNameSnapshot
                     }
                 }
-            });
+            }).ToList();
+
+            if (order.ShippingCost > 0)
+            {
+                lineItems.Add(new SessionLineItemOptions
+                {
+                    Quantity = 1,
+                    PriceData = new SessionLineItemPriceDataOptions
+                    {
+                        Currency = currency,
+                        UnitAmount = (long)Math.Round(order.ShippingCost * 100m, MidpointRounding.AwayFromZero),
+                        ProductData = new SessionLineItemPriceDataProductDataOptions
+                        {
+                            Name = "Shipping Fee"
+                        }
+                    }
+                });
+            }
         }
 
         var options = new SessionCreateOptions
@@ -132,7 +208,7 @@ public class StripeService
         var sessionService = new SessionService(client);
         var session = await sessionService.CreateAsync(options);
 
-        payment.ProviderPaymentId = session.Id;
+        RecordPaymentAttempt(order, stripePayment, session.Id, currency);
         await _db.SaveChangesAsync();
 
         return StripeActionResult<CreateStripeSessionResponse>.Ok(
@@ -161,23 +237,21 @@ public class StripeService
             return StripeActionResult<VerifyStripeSessionResponse>.Fail(StatusCodes.Status400BadRequest, ex.Message);
         }
 
-        if (!int.TryParse(session.ClientReferenceId, out var orderId))
-        {
-            if (!(session.Metadata?.TryGetValue("orderId", out var metaId) == true && int.TryParse(metaId, out orderId)))
-                return StripeActionResult<VerifyStripeSessionResponse>.Fail(StatusCodes.Status400BadRequest, "Order reference missing from Stripe session.");
-        }
+        var orderId = ExtractOrderId(session);
+        if (!orderId.HasValue)
+            return StripeActionResult<VerifyStripeSessionResponse>.Fail(StatusCodes.Status400BadRequest, "Order reference missing from Stripe session.");
 
         var order = await _db.Orders.AsNoTracking()
-            .FirstOrDefaultAsync(o => o.Id == orderId && o.UserId == userId);
+            .FirstOrDefaultAsync(o => o.Id == orderId.Value && o.UserId == userId);
         if (order is null)
             return StripeActionResult<VerifyStripeSessionResponse>.Fail(StatusCodes.Status404NotFound, "Order not found.");
 
         if (string.Equals(session.PaymentStatus, "paid", StringComparison.OrdinalIgnoreCase))
         {
-            await MarkOrderPaidAsync(orderId, session.Id);
+            await MarkOrderPaidAsync(orderId.Value, session.Id, session.AmountTotal, session.Currency);
         }
 
-        var updated = await _db.Orders.AsNoTracking().FirstAsync(o => o.Id == orderId);
+        var updated = await _db.Orders.AsNoTracking().FirstAsync(o => o.Id == orderId.Value);
         return StripeActionResult<VerifyStripeSessionResponse>.Ok(
             new VerifyStripeSessionResponse(updated.Id, updated.OrderNumber, updated.PaymentStatus, updated.Status));
     }
@@ -206,8 +280,8 @@ public class StripeService
         if (order.PaymentStatus == PaymentStatuses.Paid)
             return StripeActionResult<CreatePaymentIntentResponse>.Fail(StatusCodes.Status409Conflict, "Order is already paid.");
 
-        var payment = order.Payments.FirstOrDefault(p => p.Provider == PaymentProviders.Stripe);
-        if (payment is null)
+        var stripePayment = order.Payments.FirstOrDefault(p => p.Provider == PaymentProviders.Stripe);
+        if (stripePayment is null)
             return StripeActionResult<CreatePaymentIntentResponse>.Fail(StatusCodes.Status400BadRequest, "This order is not configured for Stripe payment.");
 
         var currency = (_config["Stripe:Currency"] ?? "egp").Trim().ToLowerInvariant();
@@ -228,7 +302,7 @@ public class StripeService
         var intentService = new PaymentIntentService(client);
         var intent = await intentService.CreateAsync(options);
 
-        payment.ProviderPaymentId = intent.Id;
+        RecordPaymentAttempt(order, stripePayment, intent.Id, currency);
         await _db.SaveChangesAsync();
 
         return StripeActionResult<CreatePaymentIntentResponse>.Ok(
@@ -267,7 +341,7 @@ public class StripeService
 
         if (string.Equals(intent.Status, "succeeded", StringComparison.OrdinalIgnoreCase))
         {
-            await MarkOrderPaidAsync(orderId, intent.Id);
+            await MarkOrderPaidAsync(orderId, intent.Id, intent.AmountReceived, intent.Currency);
         }
 
         var updated = await _db.Orders.AsNoTracking().FirstAsync(o => o.Id == orderId);
@@ -278,19 +352,22 @@ public class StripeService
     public async Task<StripeActionResult<string>> HandleWebhookAsync(string payload, string? signatureHeader)
     {
         var webhookSecret = _config["Stripe:WebhookSecret"]?.Trim();
-        Event stripeEvent;
+        var allowUnsignedDev = _env.IsDevelopment() && _config.GetValue("Stripe:AllowUnsignedWebhooksInDev", false);
 
+        if (string.IsNullOrWhiteSpace(webhookSecret) && !allowUnsignedDev)
+        {
+            _logger.LogError("Stripe webhook rejected: Stripe:WebhookSecret is not configured.");
+            return StripeActionResult<string>.Fail(
+                StatusCodes.Status500InternalServerError,
+                "Stripe webhook signature verification is not configured.");
+        }
+
+        Event stripeEvent;
         try
         {
-            if (!string.IsNullOrWhiteSpace(webhookSecret))
-            {
-                stripeEvent = EventUtility.ConstructEvent(payload, signatureHeader, webhookSecret);
-            }
-            else
-            {
-                // Local dev fallback when WebhookSecret is not configured
-                stripeEvent = EventUtility.ParseEvent(payload);
-            }
+            stripeEvent = !string.IsNullOrWhiteSpace(webhookSecret)
+                ? EventUtility.ConstructEvent(payload, signatureHeader, webhookSecret)
+                : EventUtility.ParseEvent(payload);
         }
         catch (StripeException ex)
         {
@@ -298,31 +375,88 @@ public class StripeService
             return StripeActionResult<string>.Fail(StatusCodes.Status400BadRequest, "Invalid Stripe webhook.");
         }
 
-        if (stripeEvent.Data.Object is PaymentIntent intent &&
-            stripeEvent.Type == EventTypes.PaymentIntentSucceeded)
+        if (string.IsNullOrWhiteSpace(stripeEvent.Id))
+            return StripeActionResult<string>.Fail(StatusCodes.Status400BadRequest, "Missing Stripe event id.");
+
+        // Idempotent event gate inside serializable transaction so concurrent retries run at most once.
+        await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        if (await _db.ProcessedWebhookEvents.AnyAsync(e => e.EventId == stripeEvent.Id))
+        {
+            await tx.CommitAsync();
+            return StripeActionResult<string>.Ok("already_processed");
+        }
+
+        int? targetOrderId = null;
+
+        if (stripeEvent.Data.Object is PaymentIntent intent)
         {
             if (intent.Metadata?.TryGetValue("orderId", out var metaId) == true && int.TryParse(metaId, out var intentOrderId))
-                await MarkOrderPaidAsync(intentOrderId, intent.Id);
+            {
+                targetOrderId = intentOrderId;
+                if (stripeEvent.Type == EventTypes.PaymentIntentSucceeded)
+                {
+                    await MarkOrderPaidCoreAsync(intentOrderId, intent.Id, intent.AmountReceived, intent.Currency);
+                }
+                else if (stripeEvent.Type == EventTypes.PaymentIntentPaymentFailed)
+                {
+                    await MarkPaymentFailedCoreAsync(intentOrderId, intent.Id, intent.LastPaymentError?.Message);
+                }
+            }
         }
         else if (stripeEvent.Data.Object is Session session)
         {
             var orderId = ExtractOrderId(session);
             if (orderId.HasValue)
             {
+                targetOrderId = orderId.Value;
                 if (stripeEvent.Type == EventTypes.CheckoutSessionCompleted ||
                     stripeEvent.Type == EventTypes.CheckoutSessionAsyncPaymentSucceeded)
                 {
                     if (string.Equals(session.PaymentStatus, "paid", StringComparison.OrdinalIgnoreCase))
-                        await MarkOrderPaidAsync(orderId.Value, session.Id);
+                        await MarkOrderPaidCoreAsync(orderId.Value, session.Id, session.AmountTotal, session.Currency);
                 }
                 else if (stripeEvent.Type == EventTypes.CheckoutSessionExpired)
                 {
-                    await CancelExpiredOrderAsync(orderId.Value, session.Id);
+                    await CancelExpiredOrderCoreAsync(orderId.Value, session.Id);
                 }
             }
         }
 
+        _db.ProcessedWebhookEvents.Add(new ProcessedWebhookEvent
+        {
+            EventId = stripeEvent.Id,
+            Provider = PaymentProviders.Stripe,
+            EventType = stripeEvent.Type ?? "unknown",
+            OrderId = targetOrderId,
+            ProcessedAt = DateTime.UtcNow
+        });
+
+        await _db.SaveChangesAsync();
+        await tx.CommitAsync();
+
         return StripeActionResult<string>.Ok("received");
+    }
+
+    private void RecordPaymentAttempt(Order order, Payment existingStripePayment, string providerPaymentId, string currency)
+    {
+        if (string.IsNullOrWhiteSpace(existingStripePayment.ProviderPaymentId))
+        {
+            existingStripePayment.ProviderPaymentId = providerPaymentId;
+            return;
+        }
+
+        // Preserve previous Stripe attempt IDs if the user creates another PaymentIntent/Session
+        existingStripePayment.Status = PaymentStatuses.Cancelled;
+        _db.Payments.Add(new Payment
+        {
+            OrderId = order.Id,
+            Provider = PaymentProviders.Stripe,
+            ProviderPaymentId = providerPaymentId,
+            Amount = order.TotalAmount,
+            Currency = currency.ToUpperInvariant(),
+            Status = PaymentStatuses.Pending,
+            CreatedAt = DateTime.UtcNow
+        });
     }
 
     private static int? ExtractOrderId(Session session)
@@ -332,25 +466,62 @@ public class StripeService
         return null;
     }
 
-    private async Task MarkOrderPaidAsync(int orderId, string sessionId)
+    private async Task MarkOrderPaidAsync(int orderId, string providerPaymentId, long? amountMinorUnits, string? currency)
     {
-        await using var tx = await _db.Database.BeginTransactionAsync();
+        await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        await MarkOrderPaidCoreAsync(orderId, providerPaymentId, amountMinorUnits, currency);
+        await _db.SaveChangesAsync();
+        await tx.CommitAsync();
+        var updatedOrder = await _db.Orders.AsNoTracking().FirstOrDefaultAsync(o => o.Id == orderId);
+        if (updatedOrder is not null && updatedOrder.PaymentStatus == PaymentStatuses.Paid)
+        {
+            await _notifications.NotifyUserAsync(
+                updatedOrder.UserId, "Payment",
+                $"Payment Confirmed (#{updatedOrder.OrderNumber})",
+                $"Your Stripe payment of {updatedOrder.TotalAmount:F2} EGP succeeded.",
+                $"/orders/{updatedOrder.Id}");
+        }
+    }
 
+    private async Task MarkOrderPaidCoreAsync(int orderId, string providerPaymentId, long? amountMinorUnits, string? currency)
+    {
         var order = await _db.Orders
             .Include(o => o.Payments)
             .FirstOrDefaultAsync(o => o.Id == orderId);
 
         if (order is null || order.PaymentStatus == PaymentStatuses.Paid)
+            return;
+
+        if (order.Status == OrderStatuses.Cancelled)
         {
-            await tx.CommitAsync();
+            _logger.LogWarning("Stripe payment {PaymentId} received for already-cancelled order {OrderId}.", providerPaymentId, orderId);
+            return;
+        }
+
+        var expectedMinor = (long)Math.Round(order.TotalAmount * 100m, MidpointRounding.AwayFromZero);
+        if (amountMinorUnits.HasValue && amountMinorUnits.Value != expectedMinor)
+        {
+            _logger.LogError(
+                "Stripe amount mismatch for order {OrderId}: expected {Expected}, got {Actual}. Payment {PaymentId} not marked paid.",
+                orderId, expectedMinor, amountMinorUnits.Value, providerPaymentId);
+            return;
+        }
+
+        var expectedCurrency = (_config["Stripe:Currency"] ?? "egp").Trim();
+        if (!string.IsNullOrWhiteSpace(currency) && !string.Equals(currency.Trim(), expectedCurrency, StringComparison.OrdinalIgnoreCase))
+        {
+            _logger.LogError(
+                "Stripe currency mismatch for order {OrderId}: expected {Expected}, got {Actual}.",
+                orderId, expectedCurrency, currency);
             return;
         }
 
         var now = DateTime.UtcNow;
-        var payment = order.Payments.FirstOrDefault(p => p.Provider == PaymentProviders.Stripe);
+        var payment = order.Payments.FirstOrDefault(p => p.ProviderPaymentId == providerPaymentId)
+                      ?? order.Payments.OrderByDescending(p => p.Id).FirstOrDefault(p => p.Provider == PaymentProviders.Stripe);
         if (payment is not null)
         {
-            payment.ProviderPaymentId ??= sessionId;
+            payment.ProviderPaymentId ??= providerPaymentId;
             payment.Status = PaymentStatuses.Paid;
             payment.PaidAt = now;
         }
@@ -369,36 +540,74 @@ public class StripeService
                 NewStatus = OrderStatuses.Processing,
                 ChangedAt = now,
                 ChangedByUserId = order.UserId,
-                Note = $"Stripe payment confirmed ({sessionId})"
+                Note = $"Stripe payment confirmed ({providerPaymentId})"
             });
         }
-
-        await _db.SaveChangesAsync();
-        await tx.CommitAsync();
     }
 
-    private async Task CancelExpiredOrderAsync(int orderId, string sessionId)
+    private async Task MarkPaymentFailedCoreAsync(int orderId, string providerPaymentId, string? failureMessage)
     {
-        await using var tx = await _db.Database.BeginTransactionAsync();
+        var order = await _db.Orders
+            .Include(o => o.Payments)
+            .FirstOrDefaultAsync(o => o.Id == orderId);
 
+        if (order is null || order.PaymentStatus == PaymentStatuses.Paid)
+            return;
+
+        var payment = order.Payments.FirstOrDefault(p => p.ProviderPaymentId == providerPaymentId)
+                      ?? order.Payments.OrderByDescending(p => p.Id).FirstOrDefault(p => p.Provider == PaymentProviders.Stripe);
+        if (payment is not null && payment.Status == PaymentStatuses.Pending)
+        {
+            payment.Status = PaymentStatuses.Failed;
+        }
+
+        if (order.PaymentStatus == PaymentStatuses.Pending)
+        {
+            order.PaymentStatus = PaymentStatuses.Failed;
+            order.UpdatedAt = DateTime.UtcNow;
+            _db.OrderStatusHistories.Add(new OrderStatusHistory
+            {
+                OrderId = order.Id,
+                OldStatus = order.Status,
+                NewStatus = order.Status,
+                ChangedAt = DateTime.UtcNow,
+                ChangedByUserId = order.UserId,
+                Note = string.IsNullOrWhiteSpace(failureMessage)
+                    ? $"Stripe payment attempt failed ({providerPaymentId})"
+                    : $"Stripe payment failed ({providerPaymentId}): {failureMessage}"
+            });
+        }
+    }
+
+    private async Task CancelExpiredOrderCoreAsync(int orderId, string sessionId)
+    {
         var order = await _db.Orders
             .Include(o => o.OrderItems)
             .Include(o => o.Payments)
             .FirstOrDefaultAsync(o => o.Id == orderId);
 
-        if (order is null || order.Status != OrderStatuses.Pending || order.PaymentStatus != PaymentStatuses.Pending)
-        {
-            await tx.CommitAsync();
+        if (order is null || order.Status != OrderStatuses.Pending || order.PaymentStatus == PaymentStatuses.Paid)
             return;
-        }
 
         var now = DateTime.UtcNow;
+        var hasReserveMovement = await _db.InventoryMovements.AnyAsync(m =>
+            m.ReferenceType == "Order" && m.ReferenceId == order.OrderNumber && m.MovementType == "Reserve");
+
         foreach (var item in order.OrderItems.Where(i => i.ProductId != null))
         {
-            var pid = item.ProductId!.Value;
-            var qty = item.Quantity;
-            await _db.Products.Where(p => p.Id == pid)
-                .ExecuteUpdateAsync(s => s.SetProperty(p => p.StockQuantity, p => p.StockQuantity + qty));
+            if (hasReserveMovement)
+            {
+                await _inventory.ReleaseReservationAsync(
+                    item.ProductId!.Value, item.ProductVariantId, item.Quantity,
+                    "Order", order.OrderNumber, order.UserId, $"Stripe session expired ({sessionId})");
+            }
+            else
+            {
+                var pid = item.ProductId!.Value;
+                var qty = item.Quantity;
+                await _db.Products.Where(p => p.Id == pid)
+                    .ExecuteUpdateAsync(s => s.SetProperty(p => p.StockQuantity, p => p.StockQuantity + qty));
+            }
         }
 
         foreach (var p in order.Payments.Where(p => p.Status == PaymentStatuses.Pending))
@@ -419,8 +628,5 @@ public class StripeService
             ChangedByUserId = order.UserId,
             Note = $"Stripe checkout session expired ({sessionId})"
         });
-
-        await _db.SaveChangesAsync();
-        await tx.CommitAsync();
     }
 }

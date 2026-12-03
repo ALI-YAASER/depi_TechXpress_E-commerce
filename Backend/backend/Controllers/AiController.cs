@@ -2,11 +2,13 @@ using backend.DTOs.Ai;
 using backend.Helpers;
 using backend.Services;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace backend.Controllers;
 
 [ApiController]
 [Route("api/ai")]
+[EnableRateLimiting("ai")]
 public class AiController : ControllerBase
 {
     private readonly GeminiService _gemini;
@@ -18,6 +20,8 @@ public class AiController : ControllerBase
     {
         if (request.Messages is null || request.Messages.Count == 0)
             return BadRequest(ApiResponse.Fail("At least one message is required."));
+        if (request.Messages.Count > 30)
+            return BadRequest(ApiResponse.Fail("Conversation history limit exceeded."));
 
         var result = await _gemini.ChatAsync(request, ct);
         return Ok(result);

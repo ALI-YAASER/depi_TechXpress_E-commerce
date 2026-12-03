@@ -1,13 +1,15 @@
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
 using backend.Data;
 using backend.Helpers;
 using backend.Models;
 using backend.Services;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
@@ -21,7 +23,7 @@ var connectionString = builder.Configuration.GetConnectionString("DefaultConnect
 builder.Services.AddDbContext<TechXpressDbContext>(options =>
     options.UseSqlServer(connectionString));
 
-// ---- Identity (إدارة المستخدمين والأدوار على TechXpressDbContext الموحّد) ----
+// ---- Identity ----
 builder.Services.AddIdentityCore<ApplicationUser>(o =>
 {
     o.Password.RequiredLength = 8;
@@ -32,11 +34,12 @@ builder.Services.AddIdentityCore<ApplicationUser>(o =>
     o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(10);
 })
     .AddRoles<IdentityRole>()
-    .AddEntityFrameworkStores<TechXpressDbContext>();
+    .AddEntityFrameworkStores<TechXpressDbContext>()
+    .AddDefaultTokenProviders();
 
 builder.Services.AddScoped<AuthService>();
 
-// ---- JWT (التحقق من التوكن؛ إصدار التوكن في الخطوة 3) ----
+// ---- JWT ----
 var jwtKey = builder.Configuration["Jwt:Key"];
 if (string.IsNullOrWhiteSpace(jwtKey) || jwtKey.Length < 32)
     throw new InvalidOperationException(
@@ -59,7 +62,67 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             RoleClaimType = ClaimTypes.Role
         };
     });
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    foreach (var permission in Permissions.All)
+    {
+        var perm = permission;
+        options.AddPolicy(perm, policy =>
+            policy.RequireAuthenticatedUser()
+                  .RequireAssertion(ctx => Permissions.UserHasPermission(ctx.User, perm)));
+    }
+});
+builder.Services.AddScoped<AuditLogService>();
+
+// ---- Rate Limiting ----
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, token) =>
+    {
+        context.HttpContext.Response.ContentType = "application/json";
+        await context.HttpContext.Response.WriteAsJsonAsync(
+            ApiResponse.Fail("Too many requests. Please wait a moment and try again."), token);
+    };
+
+    options.AddPolicy("auth", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 15,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+
+    options.AddPolicy("ai", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? httpContext.Connection.RemoteIpAddress?.ToString()
+            ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 20,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+
+    options.AddPolicy("checkout", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? httpContext.Connection.RemoteIpAddress?.ToString()
+            ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 20,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+});
+
+builder.Services.AddScoped<InventoryService>();
+builder.Services.AddScoped<NotificationService>();
+builder.Services.AddScoped<RefundService>();
 builder.Services.AddScoped<CartService>();
 builder.Services.AddScoped<OrderService>();
 builder.Services.AddScoped<StripeService>();
@@ -88,7 +151,7 @@ builder.Services.AddHttpClient("GeminiClient", client =>
 });
 builder.Services.AddScoped<GeminiService>();
 
-// ---- CORS (للفرونت اللي بيشتغل على Vite) ----
+// ---- CORS ----
 var origins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>();
 if (origins is null || origins.Length == 0) origins = new[] { "http://localhost:5173" };
 builder.Services.AddCors(o => o.AddPolicy("Frontend", p =>
@@ -98,12 +161,10 @@ builder.Services.AddCors(o => o.AddPolicy("Frontend", p =>
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
     {
-        // Avoid cycle crashes when serializing entity models with bidirectional navigation properties
         options.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles;
         options.JsonSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
     })
     .ConfigureApiBehaviorOptions(o =>
-        // أخطاء الـ validation بنفس شكل باقي الأخطاء (ApiResponse).
         o.InvalidModelStateResponseFactory = ctx => new BadRequestObjectResult(
             ApiResponse.Fail("Validation failed.", ctx.ModelState
                 .Where(e => e.Value!.Errors.Count > 0)
@@ -138,19 +199,31 @@ var app = builder.Build();
 
 app.UseMiddleware<ExceptionMiddleware>();
 
+// Security headers
+app.Use(async (context, next) =>
+{
+    context.Response.Headers.TryAdd("X-Content-Type-Options", "nosniff");
+    context.Response.Headers.TryAdd("X-Frame-Options", "DENY");
+    context.Response.Headers.TryAdd("Referrer-Policy", "strict-origin-when-cross-origin");
+    await next();
+});
+
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI(c =>
     {
         c.SwaggerEndpoint("/swagger/v1/swagger.json", "TechXpress API v1");
-        c.DefaultModelsExpandDepth(-1); // يخفي قسم Schemas
-
+        c.DefaultModelsExpandDepth(-1);
     });
 }
+else
+{
+    app.UseHttpsRedirection();
+}
 
-app.UseHttpsRedirection();
 app.UseCors("Frontend");
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
@@ -160,5 +233,4 @@ using (var scope = app.Services.CreateScope())
 
 app.Run();
 
-// Required so integration tests can use WebApplicationFactory<Program>.
 public partial class Program { }

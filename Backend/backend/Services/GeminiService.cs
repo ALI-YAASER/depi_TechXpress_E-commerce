@@ -44,13 +44,18 @@ public class GeminiService
     private string GetModel() =>
         string.IsNullOrWhiteSpace(_config["Gemini:Model"]) ? "gemini-3-flash-preview" : _config["Gemini:Model"]!.Trim();
 
-    private async Task<List<CatalogItemSnapshot>> LoadCatalogAsync(CancellationToken ct)
+    private async Task<List<CatalogItemSnapshot>> LoadCatalogAsync(CancellationToken ct, IReadOnlyCollection<int>? specificIds = null)
     {
-        return await _db.Products
-            .AsNoTracking()
-            .Where(p => p.IsActive)
+        var q = _db.Products.AsNoTracking().Where(p => p.IsActive);
+        if (specificIds is { Count: > 0 })
+        {
+            q = q.Where(p => specificIds.Contains(p.Id));
+        }
+
+        return await q
             .OrderByDescending(p => p.StockQuantity > 0)
             .ThenByDescending(p => p.Id)
+            .Take(specificIds is { Count: > 0 } ? 10 : 80)
             .Select(p => new CatalogItemSnapshot(
                 p.Id,
                 p.Name,
@@ -180,8 +185,7 @@ public class GeminiService
     public async Task<AiCompareResponse> CompareAsync(AiCompareRequest request, CancellationToken ct)
     {
         var distinctIds = request.ProductIds.Distinct().Take(4).ToList();
-        var catalog = await LoadCatalogAsync(ct);
-        var selected = catalog.Where(c => distinctIds.Contains(c.Id)).ToList();
+        var selected = await LoadCatalogAsync(ct, distinctIds);
 
         if (selected.Count < 2)
         {

@@ -1,7 +1,9 @@
+using System.Security.Claims;
 using backend.Data;
 using backend.DTOs.Products;
 using backend.Helpers;
 using backend.Models;
+using backend.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -13,32 +15,51 @@ namespace backend.Controllers;
 public class ProductsController : ControllerBase
 {
     private readonly TechXpressDbContext _db;
-    public ProductsController(TechXpressDbContext db) => _db = db;
+    private readonly AuditLogService _audit;
+    private readonly InventoryService _inventory;
 
-    // GET /api/products?search=laptop&categoryId=1&minPrice=5000&sortBy=price&spec=RAM:16 GB&page=1&pageSize=12
+    public ProductsController(TechXpressDbContext db, AuditLogService audit, InventoryService inventory)
+    {
+        _db = db;
+        _audit = audit;
+        _inventory = inventory;
+    }
+
+    private bool CanViewInactive => Permissions.UserHasPermission(User, Permissions.ProductsView) ||
+                                    Permissions.UserHasPermission(User, Permissions.ProductsManage);
+
     [HttpGet]
     public async Task<ActionResult<PagedResult<ProductListItemDto>>> List(
         [FromQuery] ProductQuery query, [FromQuery] bool includeInactive = false)
     {
         if (query.MinPrice < 0 || query.MaxPrice < 0 || query.MinPrice > query.MaxPrice)
             return BadRequest(ApiResponse.Fail("Invalid price range."));
+        if (query.Spec is { Length: > 10 })
+            return BadRequest(ApiResponse.Fail("At most 10 specification filters are allowed."));
 
         var q = _db.Products.AsNoTracking().AsQueryable();
 
-        // الأدمن بس هو اللي يشوف المنتجات غير المفعّلة.
-        if (!(includeInactive && User.IsInRole(Roles.Admin))) q = q.Where(p => p.IsActive);
+        if (!(includeInactive && CanViewInactive)) q = q.Where(p => p.IsActive);
 
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
             var s = query.Search.Trim();
+            if (s.Length > 100) s = s[..100];
             q = q.Where(p => p.Name.Contains(s) || (p.Description != null && p.Description.Contains(s)) ||
-                             p.Sku.Contains(s) || p.Brand.Name.Contains(s));
+                             p.Sku.Contains(s) || p.Brand.Name.Contains(s) ||
+                             p.Variants.Any(v => v.IsActive && v.Sku.Contains(s)));
         }
         if (query.CategoryId is int cat) q = q.Where(p => p.CategoryId == cat);
         if (query.BrandId is int brand) q = q.Where(p => p.BrandId == brand);
         if (query.MinPrice is decimal minP) q = q.Where(p => (p.DiscountPrice ?? p.Price) >= minP);
         if (query.MaxPrice is decimal maxP) q = q.Where(p => (p.DiscountPrice ?? p.Price) <= maxP);
-        if (query.InStock == true) q = q.Where(p => p.StockQuantity > 0);
+        if (query.InStock == true) q = q.Where(p => (p.StockQuantity - p.ReservedQuantity) > 0);
+        if (!string.IsNullOrWhiteSpace(query.Condition))
+        {
+            var cond = query.Condition.Trim();
+            q = q.Where(p => p.Condition == cond);
+        }
+        if (query.IsFeatured is bool feat) q = q.Where(p => p.IsFeatured == feat);
 
         if (query.Spec is { Length: > 0 })
         {
@@ -58,7 +79,7 @@ public class ProductsController : ControllerBase
         {
             "desc" => true,
             "asc" => false,
-            _ => sortBy is "price" or "name" ? false : true // الافتراضي: السعر والاسم تصاعدي، والباقي تنازلي
+            _ => sortBy is "price" or "name" ? false : true
         };
 
         IOrderedQueryable<Product> ordered;
@@ -71,17 +92,21 @@ public class ProductsController : ControllerBase
             case "name":
                 ordered = desc ? q.OrderByDescending(p => p.Name) : q.OrderBy(p => p.Name);
                 break;
+            case "rating":
+                ordered = desc ? q.OrderByDescending(p => p.AverageRating).ThenByDescending(p => p.ReviewCount)
+                               : q.OrderBy(p => p.AverageRating);
+                break;
             case "popularity":
-                // الشعبية = إجمالي الكمية المباعة في الطلبات غير الملغاة.
                 ordered = desc
                     ? q.OrderByDescending(p => p.OrderItems.Where(oi => oi.Order.Status != "Cancelled").Sum(oi => (int?)oi.Quantity) ?? 0)
                     : q.OrderBy(p => p.OrderItems.Where(oi => oi.Order.Status != "Cancelled").Sum(oi => (int?)oi.Quantity) ?? 0);
                 break;
-            default: // newest
-                ordered = desc ? q.OrderByDescending(p => p.CreatedAt) : q.OrderBy(p => p.CreatedAt);
+            default:
+                ordered = desc ? q.OrderByDescending(p => p.IsFeatured).ThenByDescending(p => p.CreatedAt)
+                               : q.OrderBy(p => p.CreatedAt);
                 break;
         }
-        ordered = ordered.ThenBy(p => p.Id); // ترتيب ثابت للـ pagination
+        ordered = ordered.ThenBy(p => p.Id);
 
         var total = await q.CountAsync();
         var items = await ordered
@@ -89,32 +114,95 @@ public class ProductsController : ControllerBase
             .Select(p => new ProductListItemDto(
                 p.Id, p.Name, p.Slug, p.Sku,
                 p.Price, p.DiscountPrice, p.DiscountPrice ?? p.Price,
-                p.StockQuantity, p.StockQuantity > 0,
+                p.StockQuantity, (p.StockQuantity - p.ReservedQuantity) > 0,
                 p.BrandId, p.Brand.Name, p.CategoryId, p.Category.Name,
                 p.ProductImages.OrderByDescending(i => i.IsPrimary).ThenBy(i => i.SortOrder)
                     .Select(i => i.ImageUrl).FirstOrDefault(),
-                p.OrderItems.Where(oi => oi.Order.Status != "Cancelled").Sum(oi => (int?)oi.Quantity) ?? 0))
+                p.OrderItems.Where(oi => oi.Order.Status != "Cancelled").Sum(oi => (int?)oi.Quantity) ?? 0,
+                p.WarrantyMonths,
+                p.Condition,
+                p.AverageRating,
+                p.ReviewCount,
+                p.IsFeatured,
+                p.ReservedQuantity,
+                p.StockQuantity > p.ReservedQuantity ? p.StockQuantity - p.ReservedQuantity : 0,
+                p.IsActive))
             .ToListAsync();
 
         return Ok(new PagedResult<ProductListItemDto>
         { Items = items, Page = query.Page, PageSize = query.PageSize, TotalCount = total });
     }
 
+    [HttpGet("facets")]
+    public async Task<ActionResult<ProductFacetsDto>> GetFacets([FromQuery] int? categoryId, [FromQuery] int? brandId, [FromQuery] string? search)
+    {
+        var q = _db.Products.AsNoTracking().Where(p => p.IsActive);
+        if (categoryId is int cat) q = q.Where(p => p.CategoryId == cat);
+        if (brandId is int brand) q = q.Where(p => p.BrandId == brand);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var s = search.Trim();
+            q = q.Where(p => p.Name.Contains(s) || p.Sku.Contains(s) || p.Brand.Name.Contains(s));
+        }
+
+        var prices = await q.Select(p => p.DiscountPrice ?? p.Price).ToListAsync();
+        var minPrice = prices.Count > 0 ? prices.Min() : 0m;
+        var maxPrice = prices.Count > 0 ? prices.Max() : 0m;
+
+        var conditions = await q.Select(p => p.Condition).Distinct().OrderBy(c => c).ToListAsync();
+
+        var productIds = q.Select(p => p.Id);
+        var specsRaw = await _db.ProductSpecifications.AsNoTracking()
+            .Where(s => productIds.Contains(s.ProductId))
+            .GroupBy(s => s.Name)
+            .Select(g => new { Name = g.Key, Values = g.Select(x => x.Value).Distinct().Take(15).ToList(), Count = g.Count() })
+            .OrderByDescending(x => x.Count)
+            .Take(8)
+            .ToListAsync();
+
+        var specs = specsRaw.ToDictionary(x => x.Name, x => x.Values.OrderBy(v => v).ToList());
+        return Ok(new ProductFacetsDto(minPrice, maxPrice, conditions, specs));
+    }
+
+    [HttpGet("compare")]
+    public async Task<ActionResult<List<ProductDetailDto>>> Compare([FromQuery] string ids)
+    {
+        if (string.IsNullOrWhiteSpace(ids)) return BadRequest(ApiResponse.Fail("Provide comma-separated product ids."));
+        var parsedIds = ids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(s => int.TryParse(s, out var id) ? id : 0)
+            .Where(id => id > 0)
+            .Distinct()
+            .Take(6)
+            .ToList();
+
+        if (parsedIds.Count == 0) return BadRequest(ApiResponse.Fail("No valid product IDs supplied."));
+
+        var items = await ProjectDetail(_db.Products.AsNoTracking().Where(p => parsedIds.Contains(p.Id) && p.IsActive), false)
+            .ToListAsync();
+
+        var ordered = parsedIds.Select(id => items.FirstOrDefault(x => x.Id == id)).Where(x => x is not null).Cast<ProductDetailDto>().ToList();
+        return Ok(ordered);
+    }
+
     [HttpGet("{id:int}")]
     public async Task<ActionResult<ProductDetailDto>> GetById(int id)
     {
-        var dto = await ProjectDetail(_db.Products.AsNoTracking().Where(p => p.Id == id)).FirstOrDefaultAsync();
+        var dto = await ProjectDetail(_db.Products.AsNoTracking().Where(p => p.Id == id), CanViewInactive).FirstOrDefaultAsync();
+        if (dto is not null && (dto.IsActive || CanViewInactive))
+            dto = await AttachRelationsAsync(dto);
         return VisibleOrNotFound(dto);
     }
 
     [HttpGet("slug/{slug}")]
     public async Task<ActionResult<ProductDetailDto>> GetBySlug(string slug)
     {
-        var dto = await ProjectDetail(_db.Products.AsNoTracking().Where(p => p.Slug == slug)).FirstOrDefaultAsync();
+        var dto = await ProjectDetail(_db.Products.AsNoTracking().Where(p => p.Slug == slug), CanViewInactive).FirstOrDefaultAsync();
+        if (dto is not null && (dto.IsActive || CanViewInactive))
+            dto = await AttachRelationsAsync(dto);
         return VisibleOrNotFound(dto);
     }
 
-    [Authorize(Roles = Roles.Admin)]
+    [Authorize(Policy = Permissions.ProductsManage)]
     [HttpPost]
     public async Task<IActionResult> Create(ProductUpsertRequest req)
     {
@@ -132,21 +220,48 @@ public class ProductsController : ControllerBase
         _db.Products.Add(product);
         await _db.SaveChangesAsync();
 
-        var dto = await ProjectDetail(_db.Products.AsNoTracking().Where(p => p.Id == product.Id)).FirstAsync();
+        if (req.Relations is { Count: > 0 })
+        {
+            await SyncRelationsAsync(product.Id, req.Relations);
+            await _db.SaveChangesAsync();
+        }
+
+        if (product.StockQuantity > 0)
+        {
+            await _inventory.RecordManualAdjustmentAsync(
+                product.Id, null, product.StockQuantity, product.StockQuantity, 0,
+                User.FindFirstValue(ClaimTypes.NameIdentifier), "Initial stock on product creation");
+        }
+
+        await _audit.LogAsync(
+            User.FindFirstValue(ClaimTypes.NameIdentifier),
+            User.FindFirstValue(ClaimTypes.Email),
+            string.Join(",", User.FindAll(ClaimTypes.Role).Select(r => r.Value)),
+            "ProductCreated", "Product", product.Id.ToString(),
+            null, new { product.Name, product.Sku, product.Price, product.StockQuantity, product.WarrantyMonths, product.Condition }, null,
+            HttpContext.Connection.RemoteIpAddress?.ToString());
+
+        var dto = await ProjectDetail(_db.Products.AsNoTracking().Where(p => p.Id == product.Id), true).FirstAsync();
+        dto = await AttachRelationsAsync(dto);
         return CreatedAtAction(nameof(GetById), new { id = product.Id }, dto);
     }
 
-    [Authorize(Roles = Roles.Admin)]
+    [Authorize(Policy = Permissions.ProductsManage)]
     [HttpPut("{id:int}")]
     public async Task<IActionResult> Update(int id, ProductUpsertRequest req)
     {
         var product = await _db.Products
-            .Include(p => p.ProductImages).Include(p => p.ProductSpecifications)
+            .Include(p => p.ProductImages)
+            .Include(p => p.ProductSpecifications)
+            .Include(p => p.Variants)
             .FirstOrDefaultAsync(p => p.Id == id);
         if (product is null) return NotFound(ApiResponse.Fail("Product not found."));
 
         var error = await ValidateAsync(req, id);
         if (error is not null) return error;
+
+        var prevStock = product.StockQuantity;
+        var before = new { product.Name, product.Sku, product.Price, product.DiscountPrice, product.StockQuantity, product.IsActive, product.Condition, product.WarrantyMonths };
 
         if (!string.IsNullOrWhiteSpace(req.Slug))
         {
@@ -159,31 +274,53 @@ public class ProductsController : ControllerBase
         product.UpdatedAt = DateTime.UtcNow;
 
         await using var tx = await _db.Database.BeginTransactionAsync();
-        // نحذف القديم الأول ونحفظ، علشان الـ unique index على (ProductId, Name) ما يعترضش.
         if (req.Images is not null) _db.ProductImages.RemoveRange(product.ProductImages);
         if (req.Specifications is not null) _db.ProductSpecifications.RemoveRange(product.ProductSpecifications);
         await _db.SaveChangesAsync();
 
         AddChildren(product, req);
+        await SyncVariantsAsync(product, req.Variants);
+        if (req.Relations is not null)
+            await SyncRelationsAsync(product.Id, req.Relations);
+
         await _db.SaveChangesAsync();
+
+        if (product.StockQuantity != prevStock)
+        {
+            await _inventory.RecordManualAdjustmentAsync(
+                product.Id, null, product.StockQuantity - prevStock, product.StockQuantity, product.ReservedQuantity,
+                User.FindFirstValue(ClaimTypes.NameIdentifier), "Stock updated via product editor");
+        }
+
         await tx.CommitAsync();
 
-        var dto = await ProjectDetail(_db.Products.AsNoTracking().Where(p => p.Id == id)).FirstAsync();
+        await _audit.LogAsync(
+            User.FindFirstValue(ClaimTypes.NameIdentifier),
+            User.FindFirstValue(ClaimTypes.Email),
+            string.Join(",", User.FindAll(ClaimTypes.Role).Select(r => r.Value)),
+            "ProductUpdated", "Product", id.ToString(),
+            before,
+            new { product.Name, product.Sku, product.Price, product.DiscountPrice, product.StockQuantity, product.IsActive, product.Condition, product.WarrantyMonths },
+            null,
+            HttpContext.Connection.RemoteIpAddress?.ToString());
+
+        var dto = await ProjectDetail(_db.Products.AsNoTracking().Where(p => p.Id == id), true).FirstAsync();
+        dto = await AttachRelationsAsync(dto);
         return Ok(dto);
     }
 
-    [Authorize(Roles = Roles.Admin)]
+    [Authorize(Policy = Permissions.ProductsManage)]
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id)
     {
         var product = await _db.Products
-            .Include(p => p.ProductImages).Include(p => p.ProductSpecifications).Include(p => p.CartItems)
+            .Include(p => p.ProductImages).Include(p => p.ProductSpecifications).Include(p => p.CartItems).Include(p => p.Variants)
             .FirstOrDefaultAsync(p => p.Id == id);
         if (product is null) return NotFound(ApiResponse.Fail("Product not found."));
 
-        if (await _db.OrderItems.AnyAsync(oi => oi.ProductId == id))
+        var wasSold = await _db.OrderItems.AnyAsync(oi => oi.ProductId == id);
+        if (wasSold)
         {
-            // المنتج اتباع قبل كده: نعطّله بدل ما نمسحه، علشان سجل الطلبات يفضل سليم.
             product.IsActive = false;
             product.UpdatedAt = DateTime.UtcNow;
         }
@@ -192,13 +329,25 @@ public class ProductsController : ControllerBase
             _db.CartItems.RemoveRange(product.CartItems);
             _db.ProductImages.RemoveRange(product.ProductImages);
             _db.ProductSpecifications.RemoveRange(product.ProductSpecifications);
+            _db.ProductVariants.RemoveRange(product.Variants);
+            var relations = await _db.ProductRelations.Where(r => r.ProductId == id || r.RelatedProductId == id).ToListAsync();
+            _db.ProductRelations.RemoveRange(relations);
             _db.Products.Remove(product);
         }
         await _db.SaveChangesAsync();
+
+        await _audit.LogAsync(
+            User.FindFirstValue(ClaimTypes.NameIdentifier),
+            User.FindFirstValue(ClaimTypes.Email),
+            string.Join(",", User.FindAll(ClaimTypes.Role).Select(r => r.Value)),
+            wasSold ? "ProductArchived" : "ProductDeleted", "Product", id.ToString(),
+            new { product.Name, product.Sku }, null, null,
+            HttpContext.Connection.RemoteIpAddress?.ToString());
+
         return NoContent();
     }
 
-    [Authorize(Roles = Roles.Admin)]
+    [Authorize(Policy = Permissions.ProductsManage)]
     [HttpPost("{id:int}/images")]
     public async Task<IActionResult> AddImage(int id, ProductImageRequest req)
     {
@@ -222,7 +371,7 @@ public class ProductsController : ControllerBase
             new ProductImageDto(image.Id, image.ImageUrl, image.IsPrimary, image.SortOrder));
     }
 
-    [Authorize(Roles = Roles.Admin)]
+    [Authorize(Policy = Permissions.ProductsManage)]
     [HttpDelete("{id:int}/images/{imageId:int}")]
     public async Task<IActionResult> DeleteImage(int id, int imageId)
     {
@@ -244,22 +393,64 @@ public class ProductsController : ControllerBase
 
     private ActionResult<ProductDetailDto> VisibleOrNotFound(ProductDetailDto? dto)
     {
-        if (dto is null || (!dto.IsActive && !User.IsInRole(Roles.Admin)))
+        if (dto is null || (!dto.IsActive && !CanViewInactive))
             return NotFound(ApiResponse.Fail("Product not found."));
         return Ok(dto);
     }
 
-    private static IQueryable<ProductDetailDto> ProjectDetail(IQueryable<Product> q) =>
+    private static IQueryable<ProductDetailDto> ProjectDetail(IQueryable<Product> q, bool includeInactiveVariants) =>
         q.Select(p => new ProductDetailDto(
             p.Id, p.Name, p.Slug, p.Description, p.Sku,
             p.Price, p.DiscountPrice, p.DiscountPrice ?? p.Price,
-            p.StockQuantity, p.StockQuantity > 0, p.IsActive,
+            p.StockQuantity, (p.StockQuantity - p.ReservedQuantity) > 0, p.IsActive,
             p.BrandId, p.Brand.Name, p.CategoryId, p.Category.Name,
             p.ProductImages.OrderBy(i => i.SortOrder)
                 .Select(i => new ProductImageDto(i.Id, i.ImageUrl, i.IsPrimary, i.SortOrder)).ToList(),
             p.ProductSpecifications.OrderBy(s => s.Name)
                 .Select(s => new ProductSpecDto(s.Name, s.Value)).ToList(),
-            p.CreatedAt, p.UpdatedAt));
+            p.CreatedAt, p.UpdatedAt,
+            p.WarrantyMonths,
+            p.Condition,
+            p.LowStockThreshold,
+            p.AverageRating,
+            p.ReviewCount,
+            p.IsFeatured,
+            p.ReservedQuantity,
+            p.StockQuantity > p.ReservedQuantity ? p.StockQuantity - p.ReservedQuantity : 0,
+            p.Variants
+                .Where(v => includeInactiveVariants || v.IsActive)
+                .OrderByDescending(v => v.IsDefault)
+                .ThenBy(v => v.Id)
+                .Select(v => new ProductVariantDto(
+                    v.Id, v.Sku, v.Barcode, v.Name, v.Color, v.Storage, v.Memory,
+                    v.Condition, v.WarrantyMonths, v.Price, v.DiscountPrice, v.DiscountPrice ?? v.Price,
+                    v.StockQuantity, v.ReservedQuantity,
+                    v.StockQuantity > v.ReservedQuantity ? v.StockQuantity - v.ReservedQuantity : 0,
+                    (v.StockQuantity - v.ReservedQuantity) > 0,
+                    v.IsDefault, v.IsActive))
+                .ToList(),
+            null));
+
+    private async Task<ProductDetailDto> AttachRelationsAsync(ProductDetailDto dto)
+    {
+        var relations = await _db.ProductRelations.AsNoTracking()
+            .Where(r => r.ProductId == dto.Id && r.RelatedProduct.IsActive)
+            .Select(r => new RelatedProductDto(
+                r.RelatedProduct.Id,
+                r.RelatedProduct.Name,
+                r.RelatedProduct.Slug,
+                r.RelatedProduct.Sku,
+                r.RelatedProduct.Price,
+                r.RelatedProduct.DiscountPrice,
+                r.RelatedProduct.DiscountPrice ?? r.RelatedProduct.Price,
+                (r.RelatedProduct.StockQuantity - r.RelatedProduct.ReservedQuantity) > 0,
+                r.RelatedProduct.ProductImages.OrderByDescending(i => i.IsPrimary).ThenBy(i => i.SortOrder)
+                    .Select(i => i.ImageUrl).FirstOrDefault(),
+                r.RelationType))
+            .ToListAsync();
+
+        return dto with { RelatedProducts = relations };
+    }
 
     private static bool IsValidImageUrl(string url)
     {
@@ -296,10 +487,23 @@ public class ProductsController : ControllerBase
         }
         if (r.Images is not null && r.Images.Any(i => !IsValidImageUrl(i.ImageUrl)))
             return BadRequest(ApiResponse.Fail("Every ImageUrl must be an http(s) URL or start with '/'."));
+
+        if (r.Variants is not null)
+        {
+            foreach (var v in r.Variants)
+            {
+                if (v.DiscountPrice is decimal vd && (vd <= 0 || vd >= v.Price))
+                    return BadRequest(ApiResponse.Fail($"Variant '{v.Name}' DiscountPrice must be > 0 and < Price."));
+            }
+            var reqSkus = r.Variants.Where(v => !string.IsNullOrWhiteSpace(v.Sku))
+                .Select(v => v.Sku!.Trim().ToUpperInvariant()).ToList();
+            if (reqSkus.Distinct().Count() != reqSkus.Count)
+                return BadRequest(ApiResponse.Fail("Duplicate variant SKUs in request."));
+        }
+
         return null;
     }
 
-    /// <summary>يرجع null لو الـ slug اتبعت صراحةً وهو مستخدم بالفعل (409). غير كده يرجع slug فريد.</summary>
     private async Task<string?> ResolveSlugAsync(string? requested, string name, int? ignoreId)
     {
         var ignore = ignoreId ?? 0;
@@ -349,6 +553,10 @@ public class ProductsController : ControllerBase
         p.StockQuantity = r.StockQuantity;
         p.CategoryId = r.CategoryId;
         p.BrandId = r.BrandId;
+        p.WarrantyMonths = r.WarrantyMonths;
+        p.Condition = string.IsNullOrWhiteSpace(r.Condition) ? "New" : r.Condition.Trim();
+        p.LowStockThreshold = r.LowStockThreshold;
+        p.IsFeatured = r.IsFeatured;
         p.IsActive = r.IsActive;
     }
 
@@ -361,7 +569,7 @@ public class ProductsController : ControllerBase
         if (r.Images is not null)
         {
             var primaryIndex = r.Images.FindIndex(i => i.IsPrimary);
-            if (primaryIndex < 0 && r.Images.Count > 0) primaryIndex = 0; // لازم صورة رئيسية واحدة بالظبط
+            if (primaryIndex < 0 && r.Images.Count > 0) primaryIndex = 0;
             for (var i = 0; i < r.Images.Count; i++)
                 p.ProductImages.Add(new ProductImage
                 {
@@ -369,6 +577,122 @@ public class ProductsController : ControllerBase
                     IsPrimary = i == primaryIndex,
                     SortOrder = r.Images[i].SortOrder
                 });
+        }
+
+        if (p.Id == 0 && r.Variants is { Count: > 0 })
+        {
+            var defaultIdx = r.Variants.FindIndex(v => v.IsDefault);
+            if (defaultIdx < 0) defaultIdx = 0;
+            for (var i = 0; i < r.Variants.Count; i++)
+            {
+                var vr = r.Variants[i];
+                var vSku = !string.IsNullOrWhiteSpace(vr.Sku)
+                    ? vr.Sku.Trim().ToUpperInvariant()
+                    : $"{p.Sku}-V{i + 1}";
+                p.Variants.Add(new ProductVariant
+                {
+                    Sku = vSku,
+                    Barcode = vr.Barcode?.Trim(),
+                    Name = vr.Name.Trim(),
+                    Color = vr.Color?.Trim(),
+                    Storage = vr.Storage?.Trim(),
+                    Memory = vr.Memory?.Trim(),
+                    Condition = string.IsNullOrWhiteSpace(vr.Condition) ? "New" : vr.Condition.Trim(),
+                    WarrantyMonths = vr.WarrantyMonths,
+                    Price = vr.Price,
+                    DiscountPrice = vr.DiscountPrice,
+                    StockQuantity = vr.StockQuantity,
+                    IsDefault = i == defaultIdx,
+                    IsActive = vr.IsActive,
+                    CreatedAt = DateTime.UtcNow
+                });
+            }
+        }
+    }
+
+    private async Task SyncVariantsAsync(Product p, List<ProductVariantRequest>? requests)
+    {
+        if (requests is null) return;
+        var reqIds = requests.Where(r => r.Id.HasValue).Select(r => r.Id!.Value).ToHashSet();
+
+        foreach (var existing in p.Variants.ToList())
+        {
+            if (!reqIds.Contains(existing.Id))
+            {
+                var referenced = await _db.OrderItems.AnyAsync(oi => oi.ProductVariantId == existing.Id);
+                if (referenced) existing.IsActive = false;
+                else _db.ProductVariants.Remove(existing);
+            }
+        }
+
+        var defaultIdx = requests.FindIndex(v => v.IsDefault);
+        if (defaultIdx < 0 && requests.Count > 0) defaultIdx = 0;
+
+        for (var i = 0; i < requests.Count; i++)
+        {
+            var vr = requests[i];
+            var target = vr.Id.HasValue ? p.Variants.FirstOrDefault(x => x.Id == vr.Id.Value) : null;
+            var vSku = !string.IsNullOrWhiteSpace(vr.Sku)
+                ? vr.Sku.Trim().ToUpperInvariant()
+                : target?.Sku ?? $"{p.Sku}-V{i + 1}-{System.Security.Cryptography.RandomNumberGenerator.GetInt32(100, 999)}";
+
+            if (target is null)
+            {
+                p.Variants.Add(new ProductVariant
+                {
+                    ProductId = p.Id,
+                    Sku = vSku,
+                    Barcode = vr.Barcode?.Trim(),
+                    Name = vr.Name.Trim(),
+                    Color = vr.Color?.Trim(),
+                    Storage = vr.Storage?.Trim(),
+                    Memory = vr.Memory?.Trim(),
+                    Condition = string.IsNullOrWhiteSpace(vr.Condition) ? "New" : vr.Condition.Trim(),
+                    WarrantyMonths = vr.WarrantyMonths,
+                    Price = vr.Price,
+                    DiscountPrice = vr.DiscountPrice,
+                    StockQuantity = vr.StockQuantity,
+                    IsDefault = i == defaultIdx,
+                    IsActive = vr.IsActive,
+                    CreatedAt = DateTime.UtcNow
+                });
+            }
+            else
+            {
+                target.Sku = vSku;
+                target.Barcode = vr.Barcode?.Trim();
+                target.Name = vr.Name.Trim();
+                target.Color = vr.Color?.Trim();
+                target.Storage = vr.Storage?.Trim();
+                target.Memory = vr.Memory?.Trim();
+                target.Condition = string.IsNullOrWhiteSpace(vr.Condition) ? "New" : vr.Condition.Trim();
+                target.WarrantyMonths = vr.WarrantyMonths;
+                target.Price = vr.Price;
+                target.DiscountPrice = vr.DiscountPrice;
+                target.StockQuantity = vr.StockQuantity;
+                target.IsDefault = i == defaultIdx;
+                target.IsActive = vr.IsActive;
+            }
+        }
+    }
+
+    private async Task SyncRelationsAsync(int productId, List<ProductRelationRequest> relations)
+    {
+        var existing = await _db.ProductRelations.Where(r => r.ProductId == productId).ToListAsync();
+        _db.ProductRelations.RemoveRange(existing);
+
+        var targetIds = relations.Where(r => r.RelatedProductId != productId).Select(r => r.RelatedProductId).Distinct().ToList();
+        var validList = await _db.Products.Where(p => targetIds.Contains(p.Id)).Select(p => p.Id).ToListAsync();
+        var validIds = validList.ToHashSet();
+
+        foreach (var r in relations.Where(r => validIds.Contains(r.RelatedProductId)).DistinctBy(r => new { r.RelatedProductId, r.RelationType }))
+        {
+            _db.ProductRelations.Add(new ProductRelation
+            {
+                ProductId = productId,
+                RelatedProductId = r.RelatedProductId,
+                RelationType = string.IsNullOrWhiteSpace(r.RelationType) ? "Accessory" : r.RelationType.Trim()
+            });
         }
     }
 }

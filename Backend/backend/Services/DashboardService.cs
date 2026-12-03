@@ -18,7 +18,6 @@ public class DashboardService
 
     public int LowStockThreshold => _config.GetValue("Shop:LowStockThreshold", 5);
 
-    /// <summary>الطلبات اللي تاريخ إنشائها داخل المدى (من/إلى شاملين).</summary>
     private IQueryable<Models.Order> InRange(DateTime? from, DateTime? to)
     {
         var q = _db.Orders.AsNoTracking().AsQueryable();
@@ -27,12 +26,11 @@ public class DashboardService
         return q;
     }
 
-    /// <summary>
-    /// تعريف الإيراد: طلبات PaymentStatus = Paid وحالتها مش Cancelled.
-    /// (COD بيتحسب بعد التسليم، Stripe بعد تأكيد الـ webhook. الملغي والمسترد مش داخلين.)
-    /// </summary>
     private static IQueryable<Models.Order> Revenue(IQueryable<Models.Order> q) =>
-        q.Where(o => o.PaymentStatus == PaymentStatuses.Paid && o.Status != OrderStatuses.Cancelled);
+        q.Where(o => (o.PaymentStatus == PaymentStatuses.Paid || o.PaymentStatus == PaymentStatuses.PartiallyRefunded) &&
+                     o.Status != OrderStatuses.Cancelled &&
+                     o.Status != OrderStatuses.Refunded &&
+                     o.Status != OrderStatuses.Failed);
 
     public async Task<DashboardStatsDto> GetStatsAsync(DateTime? from, DateTime? to)
     {
@@ -43,14 +41,20 @@ public class DashboardService
             .Select(g => new { Status = g.Key, Count = g.Count() }).ToListAsync();
 
         var revenueOrders = Revenue(orders);
-        var revenue = await revenueOrders.SumAsync(o => (decimal?)o.TotalAmount) ?? 0m;
+        var grossRevenue = await revenueOrders.SumAsync(o => (decimal?)o.TotalAmount) ?? 0m;
         var paidOrders = await revenueOrders.CountAsync();
+
+        var refundQ = _db.Refunds.AsNoTracking().Where(r => r.Status == "Succeeded");
+        if (from is DateTime rf) refundQ = refundQ.Where(r => r.CreatedAt >= rf.Date);
+        if (to is DateTime rt) refundQ = refundQ.Where(r => r.CreatedAt < rt.Date.AddDays(1));
+        var totalRefunded = await refundQ.SumAsync(r => (decimal?)r.Amount) ?? 0m;
+        var netRevenue = Math.Max(0m, grossRevenue - totalRefunded);
 
         var threshold = LowStockThreshold;
         var activeProducts = _db.Products.AsNoTracking().Where(p => p.IsActive);
         var totalProducts = await activeProducts.CountAsync();
-        var lowStock = await activeProducts.CountAsync(p => p.StockQuantity <= threshold);
-        var outOfStock = await activeProducts.CountAsync(p => p.StockQuantity == 0);
+        var lowStock = await activeProducts.CountAsync(p => (p.StockQuantity - p.ReservedQuantity) <= (p.LowStockThreshold ?? threshold));
+        var outOfStock = await activeProducts.CountAsync(p => (p.StockQuantity - p.ReservedQuantity) <= 0);
 
         var customerRoleId = await _db.Roles.AsNoTracking()
             .Where(r => r.Name == Roles.Customer).Select(r => r.Id).FirstOrDefaultAsync();
@@ -58,18 +62,25 @@ public class DashboardService
             ? 0
             : await _db.UserRoles.AsNoTracking().CountAsync(ur => ur.RoleId == customerRoleId);
 
-        // كل الحالات تظهر حتى لو عددها صفر (علشان الرسم البياني).
+        var pendingTasks = new PendingTaskSummaryDto(
+            PendingOrdersCount: await _db.Orders.AsNoTracking().CountAsync(o => o.Status == OrderStatuses.Pending || o.Status == OrderStatuses.Confirmed),
+            CancellationRequestsCount: await _db.Orders.AsNoTracking().CountAsync(o => o.Status == OrderStatuses.CancellationRequested),
+            OpenReturnsCount: await _db.ReturnRequests.AsNoTracking().CountAsync(r => r.Status == "Requested" || r.Status == "Approved" || r.Status == "ItemReceived"),
+            PendingPaymentProofsCount: await _db.Payments.AsNoTracking().CountAsync(p => p.Status == "VerificationPending"),
+            OpenSupportTicketsCount: await _db.SupportTickets.AsNoTracking().CountAsync(t => t.Status == "Open" || t.Status == "InProgress"),
+            LowStockCount: lowStock);
+
         var byStatus = OrderStatuses.All
             .Select(s => new OrderStatusCountDto(s, statusCounts.FirstOrDefault(c => c.Status == s)?.Count ?? 0))
             .ToList();
 
         return new DashboardStatsDto(
-            revenue, paidOrders, paidOrders == 0 ? 0m : Math.Round(revenue / paidOrders, 2),
+            netRevenue, paidOrders, paidOrders == 0 ? 0m : Math.Round(netRevenue / paidOrders, 2),
             totalOrders, byStatus.First(s => s.Status == OrderStatuses.Cancelled).Count,
-            customers, totalProducts, lowStock, outOfStock, byStatus);
+            customers, totalProducts, lowStock, outOfStock, byStatus,
+            totalRefunded, pendingTasks);
     }
 
-    /// <summary>المبيعات عبر الزمن (بتاريخ إنشاء الطلب)، والأيام/الشهور الفاضية بتتملي بصفر.</summary>
     public async Task<List<SalesPointDto>> GetSalesAsync(DateTime start, DateTime end, bool byMonth)
     {
         var q = Revenue(InRange(start, end));
@@ -102,11 +113,13 @@ public class DashboardService
         return months;
     }
 
-    /// <summary>الأكثر مبيعًا = إجمالي الكمية في الطلبات غير الملغاة.</summary>
     public async Task<List<BestSellerDto>> GetBestSellersAsync(int take, DateTime? from, DateTime? to)
     {
         var q = _db.OrderItems.AsNoTracking()
-            .Where(i => i.ProductId != null && i.Order.Status != OrderStatuses.Cancelled);
+            .Where(i => i.ProductId != null &&
+                        i.Order.Status != OrderStatuses.Cancelled &&
+                        i.Order.Status != OrderStatuses.Refunded &&
+                        i.Order.Status != OrderStatuses.Failed);
         if (from is DateTime f) q = q.Where(i => i.Order.CreatedAt >= f.Date);
         if (to is DateTime t) q = q.Where(i => i.Order.CreatedAt < t.Date.AddDays(1));
 
@@ -129,10 +142,13 @@ public class DashboardService
     {
         var threshold = LowStockThreshold;
         return await _db.Products.AsNoTracking()
-            .Where(p => p.IsActive && p.StockQuantity <= threshold)
-            .OrderBy(p => p.StockQuantity).ThenBy(p => p.Name)
+            .Where(p => p.IsActive && (p.StockQuantity - p.ReservedQuantity) <= (p.LowStockThreshold ?? threshold))
+            .OrderBy(p => p.StockQuantity - p.ReservedQuantity).ThenBy(p => p.Name)
             .Take(take)
-            .Select(p => new LowStockProductDto(p.Id, p.Name, p.Sku, p.StockQuantity))
+            .Select(p => new LowStockProductDto(
+                p.Id, p.Name, p.Sku, p.StockQuantity,
+                p.ReservedQuantity,
+                p.StockQuantity > p.ReservedQuantity ? p.StockQuantity - p.ReservedQuantity : 0))
             .ToListAsync();
     }
 }

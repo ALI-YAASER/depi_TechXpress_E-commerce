@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 
 namespace backend.Models;
@@ -18,6 +18,16 @@ public partial class Payment
     public string Currency { get; set; } = null!;
 
     public string Status { get; set; } = null!;
+
+    public string? ExternalReference { get; set; }
+
+    public string? ProofNote { get; set; }
+
+    public string? VerifiedByUserId { get; set; }
+
+    public DateTime? VerifiedAt { get; set; }
+
+    public string? FailureReason { get; set; }
 
     public DateTime CreatedAt { get; set; }
 

@@ -1,7 +1,4 @@
 {
-  "dotnet.defaultSolution": "backend.slnx",
-
-  // استبعاد وإخفاء الملفات والمجلدات من الـ Explorer
   "files.exclude": {
     "**/.git": true,
     "**/.vs": true,

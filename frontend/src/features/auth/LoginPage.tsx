@@ -6,10 +6,8 @@ import {
   Eye,
   EyeOff,
   ArrowRight,
-  ShieldCheck,
   AlertCircle,
-  Cpu,
-  UserCheck
+  Cpu
 } from "lucide-react";
 import { authService } from "../../services/authService";
 import { useShop } from "../../context/ShopContext";
@@ -29,7 +27,7 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
-  const from = (location.state as any)?.from?.pathname || "/profile";
+  const from = (location.state as { from?: { pathname?: string } })?.from?.pathname || "/profile";
 
   const handleLogin = async (e: FormEvent) => {
     e.preventDefault();
@@ -48,9 +46,9 @@ export default function LoginPage() {
         password
       });
 
-      refreshUser();
+      await refreshUser();
 
-      if (res.user?.roles?.includes("Admin")) {
+      if (res.user?.roles?.some((r) => r !== "Customer")) {
         navigate("/admin");
       } else {
         navigate(from);
@@ -64,7 +62,7 @@ export default function LoginPage() {
       } else if (err?.response?.status === 401) {
         setErrorMsg(t("auth.errInvalidCreds"));
       } else if (err?.code === "ERR_NETWORK") {
-        setErrorMsg("Unable to connect to TechXpress backend server. Please verify backend is running on http://localhost:5132.");
+        setErrorMsg("Unable to connect to TechXpress backend server.");
       } else {
         setErrorMsg(err?.message || t("auth.errInvalidCreds"));
       }
@@ -73,20 +71,9 @@ export default function LoginPage() {
     }
   };
 
-  const fillCredentials = (type: "customer" | "admin") => {
-    if (type === "admin") {
-      setEmail("admin@techxpress.com");
-      setPassword("Admin12345!");
-    } else {
-      setEmail("customer@techxpress.com");
-      setPassword("Customer12345!");
-    }
-  };
-
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 py-12 px-4 sm:px-6 lg:px-8 flex items-center justify-center">
       <div className="w-full max-w-md space-y-8">
-        {/* Brand header */}
         <div className="text-center">
           <Link to="/" className="inline-flex items-center gap-2 mb-4 group">
             <div className="w-10 h-10 rounded-2xl bg-indigo-600 flex items-center justify-center text-white shadow-md shadow-indigo-600/30 group-hover:scale-105 transition-transform">
@@ -105,7 +92,6 @@ export default function LoginPage() {
           </p>
         </div>
 
-        {/* Auth Card */}
         <div className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
           {errorMsg && (
             <div className="mb-5 p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 text-rose-700 text-xs font-bold flex items-center gap-2.5">
@@ -126,7 +112,7 @@ export default function LoginPage() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="engineer@company.com"
+                  placeholder="name@company.com"
                   className={`w-full h-11 ${isRTL ? "pr-10 pl-4" : "pl-10 pr-4"} rounded-xl border border-slate-200 dark:border-slate-800 focus:outline-none focus:border-indigo-600 text-xs sm:text-sm font-medium`}
                 />
               </div>
@@ -171,6 +157,9 @@ export default function LoginPage() {
                 />
                 <span className="text-slate-600 dark:text-slate-300 font-medium">{t("auth.keepSignedIn")}</span>
               </label>
+              <Link to="/forgot-password" className="font-bold text-indigo-600 dark:text-indigo-400 hover:underline">
+                Forgot Password?
+              </Link>
             </div>
 
             <button
@@ -191,35 +180,8 @@ export default function LoginPage() {
               )}
             </button>
           </form>
-
-          {/* Quick Demo Credentials */}
-          <div className="mt-6 pt-6 border-t border-slate-100 dark:border-slate-800/80">
-            <div className="text-[11px] font-extrabold text-slate-400 uppercase tracking-wider mb-2.5 text-center">
-              {t("auth.quickAutofill")}
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => fillCredentials("customer")}
-                className="flex items-center justify-center gap-1.5 h-9 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-bold transition-colors cursor-pointer"
-              >
-                <UserCheck className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-                <span>{t("auth.customer")}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => fillCredentials("admin")}
-                className="flex items-center justify-center gap-1.5 h-9 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-bold transition-colors cursor-pointer"
-              >
-                <ShieldCheck className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-                <span>{t("auth.administrator")}</span>
-              </button>
-            </div>
-          </div>
         </div>
 
-        {/* Footer link to Register */}
         <div className="text-center text-xs text-slate-500 dark:text-slate-400">
           <span>{t("auth.noAccount")} </span>
           <Link
