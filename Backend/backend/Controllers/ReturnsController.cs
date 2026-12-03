@@ -184,8 +184,7 @@ public class ReturnsController : ControllerBase
         if (!string.IsNullOrWhiteSpace(status)) q = q.Where(r => r.Status == status.Trim());
 
         var total = await q.CountAsync();
-        var items = await ProjectQuery(q)
-            .OrderByDescending(r => r.CreatedAt)
+        var items = await ProjectQuery(q.OrderByDescending(r => r.CreatedAt))
             .Skip((page.Page - 1) * page.PageSize).Take(page.PageSize)
             .ToListAsync();
 
