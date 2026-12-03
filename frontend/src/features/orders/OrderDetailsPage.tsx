@@ -83,6 +83,20 @@ export default function OrderDetailsPage() {
     }
   };
 
+  const handleCancelReturn = async () => {
+    if (!order) return;
+    setIsCancelling(true);
+    try {
+      await enterpriseService.cancelReturnByOrder(order.id);
+      toast.success(t("orderDetails.cancelReturnSuccess"));
+      await loadOrder();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || t("orderDetails.cancelReturnFailed"));
+    } finally {
+      setIsCancelling(false);
+    }
+  };
+
   const handleSubmitProof = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!order || !proofRef.trim()) return;
@@ -150,6 +164,7 @@ export default function OrderDetailsPage() {
   }
 
   const canCancel = ["Pending", "AwaitingPayment", "Confirmed", "Processing", "Packed"].includes(order.status);
+  const canCancelReturn = order.status === "ReturnRequested";
   const canReturn = order.status === "Delivered";
   const needsPaymentProof =
     (order.paymentMethod === "InstaPay" || order.paymentMethod === "SmartWallet") &&
@@ -222,6 +237,16 @@ export default function OrderDetailsPage() {
                 <Ban className="w-3.5 h-3.5" /> {order.paymentStatus === "Paid" ? t("orderDetails.requestCancellation") : t("orderDetails.cancelOrder")}
               </button>
             )}
+            {canCancelReturn && (
+              <button
+                type="button"
+                onClick={handleCancelReturn}
+                disabled={isCancelling}
+                className="px-3.5 h-10 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Ban className="w-3.5 h-3.5" /> {t("orderDetails.cancelReturn")}
+              </button>
+            )}
             <a
               href={`https://wa.me/201065712366?text=${encodeURIComponent(t("orderDetails.waInquiry", { number: order.orderNumber }))}`}
               target="_blank"
@@ -267,7 +292,7 @@ export default function OrderDetailsPage() {
           </h2>
           {currentStageIndex === -1 ? (
             <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/30 text-xs font-bold">
-              Current Stage: {order.status} {order.cancellationReason ? `— ${order.cancellationReason}` : ""}
+              {t("orderDetails.currentStage", { status: t(`status.${order.status}`) })} {order.cancellationReason ? `— ${order.cancellationReason}` : ""}
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-7 gap-3">
@@ -344,7 +369,7 @@ export default function OrderDetailsPage() {
                 {order.history.map((h, i) => (
                   <div key={i} className="flex justify-between items-start border-l-2 border-indigo-200 pl-3">
                     <div>
-                      <span className="font-bold">{h.newStatus}</span> {h.actorName ? <span className="text-slate-400">by {h.actorName}</span> : null}
+                      <span className="font-bold">{t(`status.${h.newStatus}`)}</span> {h.actorName ? <span className="text-slate-400">{t("orderDetails.by")} {h.actorName}</span> : null}
                       {h.note && <div className="text-slate-500">{h.note}</div>}
                     </div>
                     <span className="text-[11px] text-slate-400 shrink-0">{new Date(h.changedAt).toLocaleString()}</span>

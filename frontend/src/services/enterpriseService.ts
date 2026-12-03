@@ -117,6 +117,11 @@ export const enterpriseService = {
     return res.data;
   },
 
+  async cancelReturnByOrder(orderId: number): Promise<{ message: string; orderStatus: string }> {
+    const res = await api.post<{ message: string; orderStatus: string }>(`/returns/order/${orderId}/cancel`);
+    return res.data;
+  },
+
   // Support Tickets
   async createSupportTicket(payload: {
     guestEmail?: string;

@@ -168,6 +168,42 @@ public class ReturnsController : ControllerBase
         return StatusCode(StatusCodes.Status201Created, dto);
     }
 
+    [HttpPost("order/{orderId:int}/cancel")]
+    public async Task<IActionResult> CancelByOrder(int orderId)
+    {
+        var rr = await _db.ReturnRequests
+            .Include(r => r.Order)
+            .Where(r => r.OrderId == orderId && r.UserId == ActorId && (r.Status == "Pending" || r.Status == "Requested"))
+            .OrderByDescending(r => r.Id)
+            .FirstOrDefaultAsync();
+
+        if (rr is null)
+            return NotFound(ApiResponse.Fail("No active return request found for this order."));
+
+        var now = DateTime.UtcNow;
+        rr.Status = "Cancelled";
+        rr.UpdatedAt = now;
+
+        if (rr.Order.Status == OrderStatuses.ReturnRequested)
+        {
+            rr.Order.Status = OrderStatuses.Delivered;
+            rr.Order.UpdatedAt = now;
+            _db.OrderStatusHistories.Add(new OrderStatusHistory
+            {
+                OrderId = rr.OrderId,
+                OldStatus = OrderStatuses.ReturnRequested,
+                NewStatus = OrderStatuses.Delivered,
+                ChangedAt = now,
+                ChangedByUserId = ActorId,
+                ActorRole = Roles.Customer,
+                Note = $"RMA {rr.RmaNumber} cancelled by customer"
+            });
+        }
+
+        await _db.SaveChangesAsync();
+        return Ok(new { message = "Return request cancelled.", orderStatus = rr.Order.Status });
+    }
+
     [HttpGet("my")]
     public async Task<ActionResult<List<ReturnRequestDto>>> My()
     {
