@@ -15,6 +15,7 @@ import { productService } from "../services/productService";
 import { cartService } from "../services/cartService";
 import { orderService } from "../services/orderService";
 import { enterpriseService } from "../services/enterpriseService";
+import { useLanguage } from "./LanguageContext";
 import { toast } from "sonner";
 
 interface ShopContextType {
@@ -102,6 +103,7 @@ function mapBackendCart(items: NonNullable<Awaited<ReturnType<typeof cartService
 }
 
 export function ShopProvider({ children }: { children: ReactNode }) {
+  const { t } = useLanguage();
   const [products, setProducts] = useState<ProductListItemDto[]>([]);
   const [isLoadingProducts, setIsLoadingProducts] = useState<boolean>(true);
   const [shippingZones, setShippingZones] = useState<GovernorateShipping[]>(EGYPT_GOVERNORATES);
@@ -307,7 +309,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     const inStock = variant ? variant.inStock : product.inStock;
 
     if (!inStock || availableStock <= 0) {
-      toast.error("This product is currently out of stock.");
+      toast.error(t("common.outOfStockToast"));
       return;
     }
 
@@ -330,11 +332,11 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     );
     const nextQty = (existing?.quantity ?? 0) + qty;
     if (nextQty > 10) {
-      toast.error("You can order at most 10 of the same product.");
+      toast.error(t("common.maxQty"));
       return;
     }
     if (nextQty > availableStock) {
-      toast.error(`Only ${availableStock} left in stock.`);
+      toast.error(t("common.onlyLeftStock", { count: availableStock }));
       return;
     }
 
@@ -378,7 +380,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       });
     }
 
-    toast.success(`Added "${product.name.slice(0, 32)}..." to cart`);
+    toast.success(t("common.addedToCart", { name: product.name.slice(0, 32) }));
     setIsCartOpen(true);
   };
 
@@ -390,11 +392,11 @@ export function ShopProvider({ children }: { children: ReactNode }) {
 
     const nextQty = item.quantity + delta;
     if (nextQty > 10) {
-      toast.error("You can order at most 10 of the same product.");
+      toast.error(t("common.maxQty"));
       return;
     }
     if (item.stockQuantity !== undefined && nextQty > item.stockQuantity) {
-      toast.error(`Only ${item.stockQuantity} left in stock.`);
+      toast.error(t("common.onlyLeftStock", { count: item.stockQuantity }));
       return;
     }
 
@@ -437,7 +439,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
           )
       )
     );
-    toast.info("Item removed from cart");
+    toast.info(t("common.itemRemoved"));
   };
 
   const clearCart = () => {
@@ -481,8 +483,8 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       if (exists) void enterpriseService.removeFromWishlist(productId).catch(() => {});
       else void enterpriseService.addToWishlist(productId).catch(() => {});
     }
-    if (exists) toast.info("Removed from Wishlist");
-    else toast.success("Saved to Wishlist");
+    if (exists) toast.info(t("common.removedWishlist"));
+    else toast.success(t("common.savedWishlist"));
   };
 
   const isWishlisted = (productId: number) => wishlist.includes(productId);
@@ -490,14 +492,14 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const toggleCompare = (productId: number) => {
     setCompareList((prev) => {
       if (prev.includes(productId)) {
-        toast.info("Removed from Compare list");
+        toast.info(t("common.removedCompare"));
         return prev.filter((id) => id !== productId);
       }
       if (prev.length >= 4) {
-        toast.error("You can compare up to 4 devices at a time.");
+        toast.error(t("common.compareLimit"));
         return prev;
       }
-      toast.success("Added to Device Comparison");
+      toast.success(t("common.addedCompare"));
       return [...prev, productId];
     });
   };
@@ -510,7 +512,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       const full = await productService.getProductById(productId);
       setQuickProduct(full);
     } catch {
-      toast.error("Failed to load product details");
+      toast.error(t("common.loadProductFailed"));
     }
   };
 
@@ -525,13 +527,17 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const logout = () => {
     authService.logout();
     setUser(null);
-    toast.info("You have logged out.");
+    toast.info(t("common.loggedOut"));
   };
 
   const sendDirectWhatsApp = (product?: ProductListItemDto | ProductDetailDto | null) => {
     const text = product
-      ? `Hello TechXpress Support, I would like to inquire about *${product.name}* (SKU: ${product.sku}) priced at *${product.finalPrice.toLocaleString()} EGP*. Please confirm availability and delivery.`
-      : `Hello TechXpress Support, I would like technical guidance regarding choosing electronics from your store.`;
+      ? t("common.waProductInquiry", {
+          name: product.name,
+          sku: product.sku,
+          price: product.finalPrice.toLocaleString(),
+        })
+      : t("common.waGeneralInquiry");
     const url = `https://wa.me/201065712366?text=${encodeURIComponent(text)}`;
     window.open(url, "_blank");
   };

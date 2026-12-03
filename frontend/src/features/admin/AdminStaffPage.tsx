@@ -2,9 +2,11 @@ import { useState, useEffect } from "react";
 import { ShieldCheck, UserPlus, Power, Check, X } from "lucide-react";
 import { adminService } from "../../services/adminService";
 import type { RoleInfoDto, StaffMemberDto } from "../../types/auth";
+import { useLanguage } from "../../context/LanguageContext";
 import { toast } from "sonner";
 
 export default function AdminStaffPage() {
+  const { t } = useLanguage();
   const [staff, setStaff] = useState<StaffMemberDto[]>([]);
   const [roles, setRoles] = useState<RoleInfoDto[]>([]);
   const [loading, setLoading] = useState(true);
@@ -24,7 +26,7 @@ export default function AdminStaffPage() {
       setStaff(s);
       setRoles(r);
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || "Failed to load staff directory.");
+      toast.error(err?.response?.data?.message || t("adminStaff.failedLoad"));
     } finally {
       setLoading(false);
     }
@@ -43,7 +45,7 @@ export default function AdminStaffPage() {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (selectedRoles.length === 0) {
-      toast.error("Select at least one role.");
+      toast.error(t("adminStaff.selectAtLeastOne"));
       return;
     }
     try {
@@ -54,7 +56,7 @@ export default function AdminStaffPage() {
         roles: selectedRoles,
         reason: reason.trim() || undefined,
       });
-      toast.success("Staff account created.");
+      toast.success(t("adminStaff.created"));
       setShowCreate(false);
       setFullName("");
       setEmail("");
@@ -62,37 +64,37 @@ export default function AdminStaffPage() {
       setReason("");
       await load();
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || "Failed to create staff member.");
+      toast.error(err?.response?.data?.message || t("adminStaff.failedCreate"));
     }
   };
 
   const handleSaveRoles = async (member: StaffMemberDto) => {
     if (selectedRoles.length === 0) {
-      toast.error("At least one role is required.");
+      toast.error(t("adminStaff.atLeastOneRequired"));
       return;
     }
     try {
-      await adminService.updateStaffRoles(member.id, selectedRoles, "Role assignment updated in admin panel");
-      toast.success(`Updated roles for ${member.fullName}`);
+      await adminService.updateStaffRoles(member.id, selectedRoles, t("adminStaff.roleAssignmentNote"));
+      toast.success(t("adminStaff.updatedRoles", { name: member.fullName }));
       setEditingStaff(null);
       await load();
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || "Failed to update roles.");
+      toast.error(err?.response?.data?.message || t("adminStaff.failedUpdateRoles"));
     }
   };
 
   const handleToggleStatus = async (member: StaffMemberDto) => {
     const nextState = !member.isActive;
     const msg = window.prompt(
-      nextState ? `Reason for reactivating ${member.fullName}:` : `Reason for suspending ${member.fullName}:`
+      nextState ? t("adminStaff.reactivatePrompt", { name: member.fullName }) : t("adminStaff.suspendPrompt", { name: member.fullName })
     );
     if (msg === null) return;
     try {
       await adminService.updateStaffStatus(member.id, nextState, msg || undefined);
-      toast.success(nextState ? "Staff account activated." : "Staff account suspended.");
+      toast.success(nextState ? t("adminStaff.activated") : t("adminStaff.suspendedDone"));
       await load();
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || "Failed to change staff status.");
+      toast.error(err?.response?.data?.message || t("adminStaff.failedStatus"));
     }
   };
 
@@ -101,10 +103,10 @@ export default function AdminStaffPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2">
-            <ShieldCheck className="w-6 h-6 text-indigo-600" /> Staff & Role Governance
+            <ShieldCheck className="w-6 h-6 text-indigo-600" /> {t("adminStaff.heading")}
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Least-privilege role assignment enforced on backend authorization policies.
+            {t("adminStaff.subheading")}
           </p>
         </div>
         <button
@@ -115,7 +117,7 @@ export default function AdminStaffPage() {
           }}
           className="inline-flex items-center gap-2 px-4 h-10 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer"
         >
-          <UserPlus className="w-4 h-4" /> Add Staff Member
+          <UserPlus className="w-4 h-4" /> {t("adminStaff.addStaff")}
         </button>
       </div>
 
@@ -124,21 +126,21 @@ export default function AdminStaffPage() {
         <table className="w-full text-left text-xs">
           <thead className="bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 text-slate-500 uppercase">
             <tr>
-              <th className="px-4 py-3 font-bold">Staff Member</th>
-              <th className="px-4 py-3 font-bold">Assigned Roles</th>
-              <th className="px-4 py-3 font-bold">Status</th>
-              <th className="px-4 py-3 font-bold">Last Login</th>
-              <th className="px-4 py-3 font-bold text-right">Actions</th>
+              <th className="px-4 py-3 font-bold">{t("adminStaff.member")}</th>
+              <th className="px-4 py-3 font-bold">{t("adminStaff.assignedRoles")}</th>
+              <th className="px-4 py-3 font-bold">{t("adminStaff.status")}</th>
+              <th className="px-4 py-3 font-bold">{t("adminStaff.lastLogin")}</th>
+              <th className="px-4 py-3 font-bold text-right">{t("adminStaff.actions")}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
             {loading ? (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-slate-400">Loading staff accounts...</td>
+                <td colSpan={5} className="px-4 py-8 text-center text-slate-400">{t("adminStaff.loading")}</td>
               </tr>
             ) : staff.length === 0 ? (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-slate-400">No staff accounts found.</td>
+                <td colSpan={5} className="px-4 py-8 text-center text-slate-400">{t("adminStaff.none")}</td>
               </tr>
             ) : (
               staff.map((m) => (
@@ -161,11 +163,11 @@ export default function AdminStaffPage() {
                       m.isActive ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"
                     }`}>
                       {m.isActive ? <Check className="w-3 h-3" /> : <X className="w-3 h-3" />}
-                      {m.isActive ? "Active" : "Suspended"}
+                      {m.isActive ? t("adminStaff.active") : t("adminStaff.suspended")}
                     </span>
                   </td>
                   <td className="px-4 py-3 text-slate-500">
-                    {m.lastLoginAt ? new Date(m.lastLoginAt).toLocaleString() : "Never"}
+                    {m.lastLoginAt ? new Date(m.lastLoginAt).toLocaleString() : t("adminStaff.never")}
                   </td>
                   <td className="px-4 py-3 text-right space-x-2">
                     <button
@@ -176,7 +178,7 @@ export default function AdminStaffPage() {
                       }}
                       className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 font-bold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                     >
-                      Edit Roles
+                      {t("adminStaff.editRoles")}
                     </button>
                     <button
                       type="button"
@@ -187,7 +189,7 @@ export default function AdminStaffPage() {
                           : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
                       }`}
                     >
-                      <Power className="w-3 h-3" /> {m.isActive ? "Suspend" : "Activate"}
+                      <Power className="w-3 h-3" /> {m.isActive ? t("adminStaff.suspend") : t("adminStaff.activate")}
                     </button>
                   </td>
                 </tr>
@@ -199,7 +201,7 @@ export default function AdminStaffPage() {
 
       {/* Role Permissions Matrix */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5">
-        <h2 className="text-sm font-black text-slate-900 dark:text-white mb-3">Role Permissions Matrix</h2>
+        <h2 className="text-sm font-black text-slate-900 dark:text-white mb-3">{t("adminStaff.matrix")}</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
           {roles.map((r) => (
             <div key={r.name} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800">
@@ -220,11 +222,11 @@ export default function AdminStaffPage() {
       {showCreate && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
           <form onSubmit={handleCreate} className="bg-white dark:bg-slate-900 rounded-2xl max-w-lg w-full p-6 space-y-4 border border-slate-200 dark:border-slate-800">
-            <h3 className="text-base font-black">Create Staff Account</h3>
+            <h3 className="text-base font-black">{t("adminStaff.createTitle")}</h3>
             <div className="grid grid-cols-2 gap-3">
               <input
                 required
-                placeholder="Full Name"
+                placeholder={t("adminStaff.fullName")}
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 className="h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-800 text-xs bg-white dark:bg-slate-950"
@@ -232,7 +234,7 @@ export default function AdminStaffPage() {
               <input
                 required
                 type="email"
-                placeholder="Work Email"
+                placeholder={t("adminStaff.workEmail")}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-800 text-xs bg-white dark:bg-slate-950"
@@ -242,13 +244,13 @@ export default function AdminStaffPage() {
               required
               type="password"
               minLength={8}
-              placeholder="Initial Password (min 8 chars + number)"
+              placeholder={t("adminStaff.passwordPlaceholder")}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-800 text-xs bg-white dark:bg-slate-950"
             />
             <div>
-              <span className="block text-xs font-bold mb-2">Assign Roles</span>
+              <span className="block text-xs font-bold mb-2">{t("adminStaff.assignRoles")}</span>
               <div className="grid grid-cols-2 gap-2 max-h-40 overflow-y-auto">
                 {roles.filter((r) => r.name !== "Customer").map((r) => (
                   <label key={r.name} className="flex items-center gap-2 text-xs cursor-pointer">
@@ -263,17 +265,17 @@ export default function AdminStaffPage() {
               </div>
             </div>
             <input
-              placeholder="Reason / onboarding note (audit log)"
+              placeholder={t("adminStaff.reasonPlaceholder")}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-800 text-xs bg-white dark:bg-slate-950"
             />
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setShowCreate(false)} className="px-4 h-9 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold cursor-pointer">
-                Cancel
+                {t("adminStaff.cancel")}
               </button>
               <button type="submit" className="px-4 h-9 rounded-xl bg-indigo-600 text-white text-xs font-bold cursor-pointer">
-                Create Account
+                {t("adminStaff.createAccount")}
               </button>
             </div>
           </form>
@@ -284,7 +286,7 @@ export default function AdminStaffPage() {
       {editingStaff && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
           <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 space-y-4 border border-slate-200 dark:border-slate-800">
-            <h3 className="text-base font-black">Edit Roles: {editingStaff.fullName}</h3>
+            <h3 className="text-base font-black">{t("adminStaff.editRolesTitle", { name: editingStaff.fullName })}</h3>
             <div className="grid grid-cols-2 gap-2">
               {roles.filter((r) => r.name !== "Customer").map((r) => (
                 <label key={r.name} className="flex items-center gap-2 text-xs cursor-pointer">
@@ -299,10 +301,10 @@ export default function AdminStaffPage() {
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setEditingStaff(null)} className="px-4 h-9 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold cursor-pointer">
-                Cancel
+                {t("adminStaff.cancel")}
               </button>
               <button type="button" onClick={() => handleSaveRoles(editingStaff)} className="px-4 h-9 rounded-xl bg-indigo-600 text-white text-xs font-bold cursor-pointer">
-                Save Roles
+                {t("adminStaff.saveRoles")}
               </button>
             </div>
           </div>

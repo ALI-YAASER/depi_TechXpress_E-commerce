@@ -57,8 +57,8 @@ export default function OrderConfirmationPage() {
     };
   }, [searchParams, clearCart, t]);
 
-  const orderNumber = id || orderData?.orderNumber || "Pending Reference";
-  const customerName = orderData?.customerName || "Valued Customer";
+  const orderNumber = id || orderData?.orderNumber || t("orderConfirm.pendingRef");
+  const customerName = orderData?.customerName || t("orderConfirm.valuedCustomer");
   const items = orderData?.items || [];
   const totalAmount = orderData?.totalAmount || 0;
   const paymentMethod = orderData?.paymentMethod || "CashOnDelivery";
@@ -91,10 +91,10 @@ export default function OrderConfirmationPage() {
         {guestToken && (
           <div className="p-5 rounded-3xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 space-y-2 text-xs">
             <div className="font-black text-amber-900 dark:text-amber-200 flex items-center gap-2">
-              <KeyRound className="w-4 h-4" /> Save Your Guest Tracking Token
+              <KeyRound className="w-4 h-4" /> {t("orderConfirm.guestTokenTitle")}
             </div>
             <p className="text-amber-800 dark:text-amber-300">
-              Since you checked out as a guest, use this token with order number <strong>{orderNumber}</strong> to track shipments or manage your order:
+              {t("orderConfirm.guestTokenDesc", { orderNumber })}
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <code className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border font-mono font-bold select-all">{guestToken}</code>
@@ -102,17 +102,17 @@ export default function OrderConfirmationPage() {
                 type="button"
                 onClick={() => {
                   void navigator.clipboard.writeText(guestToken);
-                  toast.success("Tracking token copied.");
+                  toast.success(t("orderConfirm.tokenCopied"));
                 }}
                 className="px-3 h-8 rounded-lg bg-slate-900 text-white font-bold inline-flex items-center gap-1 cursor-pointer"
               >
-                <Copy className="w-3.5 h-3.5" /> Copy
+                <Copy className="w-3.5 h-3.5" /> {t("payment.copy")}
               </button>
               <Link
                 to={`/orders/track?orderNumber=${encodeURIComponent(orderNumber)}&token=${encodeURIComponent(guestToken)}`}
                 className="px-3 h-8 rounded-lg bg-indigo-600 text-white font-bold inline-flex items-center"
               >
-                Open Live Tracker →
+                {t("orderConfirm.openTracker")}
               </Link>
             </div>
           </div>
@@ -133,21 +133,21 @@ export default function OrderConfirmationPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
           <div className="p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
             <div className="font-bold uppercase text-slate-400 flex items-center gap-1.5"><Truck className="w-4 h-4 text-indigo-600" /> {t("orderConfirm.deliveryDetails")}</div>
-            <div className="flex justify-between"><span>Recipient</span><strong>{customerName}</strong></div>
-            {orderData?.phone && <div className="flex justify-between"><span>Phone</span><strong>{orderData.phone}</strong></div>}
-            <div className="flex justify-between"><span>Destination</span><strong>{governorate} {orderData?.street ? `— ${orderData.street}` : ""}</strong></div>
+            <div className="flex justify-between"><span>{t("orderConfirm.recipient")}</span><strong>{customerName}</strong></div>
+            {orderData?.phone && <div className="flex justify-between"><span>{t("orderConfirm.phoneLabel")}</span><strong>{orderData.phone}</strong></div>}
+            <div className="flex justify-between"><span>{t("orderConfirm.destination")}</span><strong>{governorate} {orderData?.street ? `— ${orderData.street}` : ""}</strong></div>
           </div>
 
           <div className="p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
             <div className="font-bold uppercase text-slate-400 flex items-center gap-1.5"><ShieldCheck className="w-4 h-4 text-emerald-600" /> {t("orderConfirm.paymentWarranties")}</div>
-            <div className="flex justify-between"><span>Method</span><strong>{paymentMethod}</strong></div>
-            <div className="flex justify-between"><span>Total</span><strong className="text-indigo-600 text-base">{totalAmount.toLocaleString()} EGP</strong></div>
+            <div className="flex justify-between"><span>{t("orderConfirm.method")}</span><strong>{paymentMethod === "CashOnDelivery" ? t("paymentMethod.CashOnDelivery") : paymentMethod === "InstaPay" ? t("paymentMethod.InstaPay") : paymentMethod === "SmartWallet" ? t("paymentMethod.SmartWallet") : paymentMethod}</strong></div>
+            <div className="flex justify-between"><span>{t("orderConfirm.total")}</span><strong className="text-indigo-600 text-base">{totalAmount.toLocaleString()} EGP</strong></div>
           </div>
         </div>
 
         {items.length > 0 && (
           <div className="p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3 text-xs">
-            <h3 className="font-bold uppercase text-slate-400">Items ({items.length})</h3>
+            <h3 className="font-bold uppercase text-slate-400">{t("orderConfirm.itemsCount", { count: items.length })}</h3>
             {items.map((item: any, idx: number) => (
               <div key={idx} className="flex justify-between py-2 border-b border-slate-100 dark:border-slate-800 last:border-0">
                 <span>{item.name} × {item.quantity}</span>
@@ -164,7 +164,7 @@ export default function OrderConfirmationPage() {
             </Link>
             {orderData?.orderId ? (
               <Link to={`/orders/${orderData.orderId}`} className="inline-flex items-center px-5 h-11 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-bold">
-                View Order Details
+                {t("orderConfirm.viewOrderDetails")}
               </Link>
             ) : (
               <Link to="/orders" className="inline-flex items-center px-5 h-11 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-bold">
@@ -173,7 +173,7 @@ export default function OrderConfirmationPage() {
             )}
           </div>
           <a
-            href={`https://wa.me/201065712366?text=${encodeURIComponent(`Hello TechXpress, inquiry about order #${orderNumber}.`)}`}
+            href={`https://wa.me/201065712366?text=${encodeURIComponent(t("orderConfirm.waInquiry", { orderNumber }))}`}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-2 px-5 h-11 rounded-xl bg-emerald-600 text-white text-xs font-bold"

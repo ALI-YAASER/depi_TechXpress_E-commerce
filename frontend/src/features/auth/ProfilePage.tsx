@@ -102,7 +102,7 @@ export default function ProfilePage() {
       setNewNotes("");
       loadAddresses();
     } catch (err: any) {
-      setAddressError(err?.response?.data?.message || "Failed to save address.");
+      setAddressError(err?.response?.data?.message || t("profile.addressSaveFailed"));
     } finally {
       setIsSavingAddress(false);
     }
@@ -113,7 +113,7 @@ export default function ProfilePage() {
       await orderService.deleteAddress(id);
       loadAddresses();
     } catch (err: any) {
-      setAddressError(err?.response?.data?.message || "Cannot delete address.");
+      setAddressError(err?.response?.data?.message || t("profile.addressDeleteFailed"));
     }
   };
 
@@ -394,9 +394,9 @@ export default function ProfilePage() {
                     phoneNumber: editPhone.trim() || undefined,
                   });
                   await refreshUser();
-                  toast.success("Profile updated.");
+                  toast.success(t("profile.updated"));
                 } catch (err: any) {
-                  toast.error(err?.response?.data?.message || "Failed to update profile.");
+                  toast.error(err?.response?.data?.message || t("profile.updateFailed"));
                 } finally {
                   setSavingProfile(false);
                 }
@@ -449,7 +449,7 @@ export default function ProfilePage() {
                   disabled={savingProfile}
                   className="px-5 h-10 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                 >
-                  {savingProfile ? "Saving..." : "Save Profile"}
+                  {savingProfile ? t("profile.saving") : t("profile.saveProfile")}
                 </button>
               </div>
             </form>
@@ -458,7 +458,7 @@ export default function ProfilePage() {
               onSubmit={async (e) => {
                 e.preventDefault();
                 if (newPwd.length < 8) {
-                  toast.error("Password must be at least 8 characters and include a digit.");
+                  toast.error(t("profile.passTooShort"));
                   return;
                 }
                 setSavingPwd(true);
@@ -466,9 +466,9 @@ export default function ProfilePage() {
                   await authService.changePassword({ currentPassword: currPwd, newPassword: newPwd });
                   setCurrPwd("");
                   setNewPwd("");
-                  toast.success("Password changed successfully.");
+                  toast.success(t("profile.passChanged"));
                 } catch (err: any) {
-                  toast.error(err?.response?.data?.message || "Failed to change password.");
+                  toast.error(err?.response?.data?.message || t("profile.passChangeFailed"));
                 } finally {
                   setSavingPwd(false);
                 }
@@ -476,11 +476,11 @@ export default function ProfilePage() {
               className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4"
             >
               <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white pb-3 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-emerald-600" /> Account Security
+                <ShieldCheck className="w-5 h-5 text-emerald-600" /> {t("profile.accountSecurity")}
               </h3>
               <div>
                 <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
-                  Current Password
+                  {t("profile.currentPassword")}
                 </label>
                 <input
                   type="password"
@@ -492,7 +492,7 @@ export default function ProfilePage() {
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
-                  New Password (min 8 chars + number)
+                  {t("profile.newPasswordRule")}
                 </label>
                 <input
                   type="password"
@@ -507,7 +507,7 @@ export default function ProfilePage() {
                 disabled={savingPwd}
                 className="px-5 h-10 rounded-xl bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
               >
-                {savingPwd ? "Updating..." : "Update Password"}
+                {savingPwd ? t("profile.updating") : t("profile.updatePassword")}
               </button>
             </form>
           </div>

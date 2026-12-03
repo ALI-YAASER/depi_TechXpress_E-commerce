@@ -122,13 +122,13 @@ export default function CheckoutPage() {
       const res = await orderService.validateCoupon(couponInput.trim(), cartSubtotal, shippingFee);
       if (res.valid) {
         setAppliedCoupon(res);
-        toast.success(res.message || "Coupon applied!");
+        toast.success(res.message || t("checkoutPage.couponAppliedToast"));
       } else {
         setAppliedCoupon(null);
-        toast.error(res.message || "Coupon is invalid.");
+        toast.error(res.message || t("checkoutPage.couponInvalid"));
       }
     } catch {
-      toast.error("Failed to validate coupon code.");
+      toast.error(t("checkoutPage.couponFailed"));
     } finally {
       setValidatingCoupon(false);
     }
@@ -162,11 +162,11 @@ export default function CheckoutPage() {
 
     if (!isAuthenticated) {
       if (!email.trim() || !email.includes("@")) {
-        setFormError("Please enter a valid email address for guest order tracking.");
+        setFormError(t("checkoutPage.errGuestEmail"));
         return;
       }
       if (paymentMethod === "Stripe") {
-        setFormError("Online Stripe card payment requires signing in. Please choose Cash on Delivery / InstaPay / Smart Wallet or sign in.");
+        setFormError(t("checkoutPage.errStripeSignIn"));
         return;
       }
     }
@@ -193,7 +193,7 @@ export default function CheckoutPage() {
 
         const synced = await syncCartToBackend();
         if (!synced) {
-          setFormError("Could not synchronize your cart with the server. Please try again.");
+          setFormError(t("checkoutPage.cartSyncFailed"));
           return;
         }
 
@@ -284,7 +284,7 @@ export default function CheckoutPage() {
       clearCart();
       navigate(`/order-confirmation/${createdOrder.orderNumber}`);
     } catch (err: any) {
-      setFormError(err?.response?.data?.message || err?.message || "Failed to submit order.");
+      setFormError(err?.response?.data?.message || err?.message || t("checkoutPage.orderSubmitFailed"));
     } finally {
       setIsSubmitting(false);
     }
@@ -330,10 +330,10 @@ export default function CheckoutPage() {
         {!isAuthenticated && (
           <div className="mb-6 p-4 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-900 flex items-center justify-between gap-4 flex-wrap">
             <div className="text-xs font-semibold text-indigo-950 dark:text-indigo-200">
-              Checking out as a <strong>Guest</strong>. You will receive a secure Order Number & Tracking Token after placing your order.
+              {t("checkoutPage.guestBanner")}
             </div>
             <Link to="/login" state={{ from: location }} className="inline-flex items-center gap-1.5 px-4 h-9 rounded-xl bg-indigo-600 text-white text-xs font-bold">
-              <LogIn className="w-3.5 h-3.5" /> Sign In Instead
+              <LogIn className="w-3.5 h-3.5" /> {t("checkoutPage.signInInstead")}
             </Link>
           </div>
         )}
@@ -361,7 +361,7 @@ export default function CheckoutPage() {
                 </div>
                 <div>
                   <label className="font-bold block mb-1">{t("checkoutPage.email")} {!isAuthenticated ? "*" : ""}</label>
-                  <input type="email" required={!isAuthenticated} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="customer@example.com" className="w-full h-11 px-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950" />
+                  <input type="email" required={!isAuthenticated} value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t("checkoutPage.customerEmailPlaceholder")} className="w-full h-11 px-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950" />
                 </div>
               </div>
             </div>
@@ -454,11 +454,11 @@ export default function CheckoutPage() {
                     <div className="grid grid-cols-2 gap-3 pt-2">
                       <label className="flex items-center gap-2 p-2.5 rounded-xl border bg-white dark:bg-slate-900 cursor-pointer">
                         <input type="radio" checked={digitalMethod === "InstaPay"} onChange={() => setDigitalMethod("InstaPay")} />
-                        <span className="font-bold">InstaPay</span>
+                        <span className="font-bold">{t("checkoutPage.instapay")}</span>
                       </label>
                       <label className="flex items-center gap-2 p-2.5 rounded-xl border bg-white dark:bg-slate-900 cursor-pointer">
                         <input type="radio" checked={digitalMethod === "SmartWallet"} onChange={() => setDigitalMethod("SmartWallet")} />
-                        <span className="font-bold">Vodafone / Smart Wallet</span>
+                        <span className="font-bold">{t("checkoutPage.vodafoneWallet")}</span>
                       </label>
                     </div>
                   )}
@@ -514,7 +514,7 @@ export default function CheckoutPage() {
                     type="text"
                     value={couponInput}
                     onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
-                    placeholder="TECH10"
+                    placeholder={t("checkoutPage.couponExample")}
                     className="flex-1 h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-mono uppercase bg-white dark:bg-slate-950"
                   />
                   {appliedCoupon?.valid ? (
@@ -535,7 +535,7 @@ export default function CheckoutPage() {
                       onClick={handleApplyCoupon}
                       className="px-4 h-9 rounded-xl bg-slate-900 dark:bg-indigo-600 text-white text-xs font-bold cursor-pointer disabled:opacity-40"
                     >
-                      {validatingCoupon ? "..." : "Apply"}
+                      {validatingCoupon ? "..." : t("checkoutPage.apply")}
                     </button>
                   )}
                 </div>

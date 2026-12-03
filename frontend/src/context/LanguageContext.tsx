@@ -17,7 +17,10 @@ interface LanguageContextType {
   isRTL: boolean;
   setLanguage: (lang: Language) => void;
   toggleLanguage: () => void;
-  t: (key: TranslationKey, params?: Record<string, string | number>) => string;
+  t: (
+    key: TranslationKey | (string & {}),
+    params?: Record<string, string | number>
+  ) => string;
 }
 
 const LanguageContext = createContext<LanguageContextType | null>(null);
@@ -57,9 +60,10 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const t = useCallback(
-    (key: TranslationKey, params?: Record<string, string | number>): string => {
-      const dict = language === "ar" ? ar : en;
-      let text: string = dict[key] ?? en[key] ?? key;
+    (key: TranslationKey | (string & {}), params?: Record<string, string | number>): string => {
+      const dict: Record<string, string> = language === "ar" ? ar : en;
+      const fallback: Record<string, string> = en;
+      let text: string = dict[key] ?? fallback[key] ?? key;
       if (params) {
         for (const [k, v] of Object.entries(params)) {
           text = text.replace(new RegExp(`\\{${k}\\}`, "g"), String(v));

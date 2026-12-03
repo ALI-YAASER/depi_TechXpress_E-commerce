@@ -4,8 +4,10 @@ import { Search, Package, Truck, Printer, Ban, Clock } from "lucide-react";
 import { orderService } from "../../services/orderService";
 import type { OrderDetailDto } from "../../types/order";
 import { toast } from "sonner";
+import { useLanguage } from "../../context/LanguageContext";
 
 export default function GuestOrderTrackingPage() {
+  const { t } = useLanguage();
   const [searchParams] = useSearchParams();
   const [orderNumber, setOrderNumber] = useState(searchParams.get("orderNumber") || "");
   const [token, setToken] = useState(searchParams.get("token") || "");
@@ -20,7 +22,7 @@ export default function GuestOrderTrackingPage() {
       setOrder(res);
     } catch (err: any) {
       setOrder(null);
-      toast.error(err?.response?.data?.message || "Order not found or invalid tracking token.");
+      toast.error(err?.response?.data?.message || t("guestTrack.notFound"));
     } finally {
       setLoading(false);
     }
@@ -40,13 +42,13 @@ export default function GuestOrderTrackingPage() {
   };
 
   const handleCancelGuest = async () => {
-    if (!order || !window.confirm("Request cancellation for this order?")) return;
+    if (!order || !window.confirm(t("guestTrack.cancelConfirm"))) return;
     try {
-      const updated = await orderService.cancelGuestOrder(order.orderNumber, token, "Guest cancelled order");
+      const updated = await orderService.cancelGuestOrder(order.orderNumber, token, t("guestTrack.cancelReason"));
       setOrder(updated);
-      toast.success(`Order status: ${updated.status}`);
+      toast.success(t("guestTrack.orderStatus", { status: t(`status.${updated.status}`) }));
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || "Unable to cancel this order.");
+      toast.error(err?.response?.data?.message || t("guestTrack.cancelFailed"));
     }
   };
 
@@ -54,21 +56,21 @@ export default function GuestOrderTrackingPage() {
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 py-10 px-4">
       <div className="max-w-4xl mx-auto space-y-6">
         <div className="text-center space-y-2">
-          <h1 className="text-2xl sm:text-3xl font-black">Track Your Order</h1>
-          <p className="text-xs text-slate-500">Enter your Order Number and Guest Access Token to check live fulfillment updates.</p>
+          <h1 className="text-2xl sm:text-3xl font-black">{t("guestTrack.title")}</h1>
+          <p className="text-xs text-slate-500">{t("guestTrack.subtitle")}</p>
         </div>
 
         <form onSubmit={handleSearch} className="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-5 gap-3">
           <input
             required
-            placeholder="Order Number (e.g. TX-20261203-...)"
+            placeholder={t("guestTrack.orderPlaceholder")}
             value={orderNumber}
             onChange={(e) => setOrderNumber(e.target.value)}
             className="sm:col-span-2 h-11 px-4 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-mono bg-white dark:bg-slate-950"
           />
           <input
             required
-            placeholder="Guest Tracking Token"
+            placeholder={t("guestTrack.tokenPlaceholder")}
             value={token}
             onChange={(e) => setToken(e.target.value)}
             className="sm:col-span-2 h-11 px-4 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-mono bg-white dark:bg-slate-950"
@@ -78,7 +80,7 @@ export default function GuestOrderTrackingPage() {
             disabled={loading}
             className="h-11 rounded-xl bg-indigo-600 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
-            <Search className="w-4 h-4" /> {loading ? "Finding..." : "Track"}
+            <Search className="w-4 h-4" /> {loading ? t("guestTrack.finding") : t("guestTrack.track")}
           </button>
         </form>
 
@@ -86,8 +88,8 @@ export default function GuestOrderTrackingPage() {
           <div className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
               <div>
-                <h2 className="text-xl font-black">Order #{order.orderNumber}</h2>
-                <p className="text-xs text-slate-500">Status: <strong>{order.status}</strong> • Payment: <strong>{order.paymentStatus}</strong></p>
+                <h2 className="text-xl font-black">{t("guestTrack.orderTitle", { number: order.orderNumber })}</h2>
+                <p className="text-xs text-slate-500">{t("guestTrack.status")} <strong>{t(`status.${order.status}`)}</strong> • {t("guestTrack.payment")} <strong>{t(`paymentStatus.${order.paymentStatus}`)}</strong></p>
               </div>
               <div className="flex gap-2">
                 <button type="button" onClick={() => window.print()} className="px-3 h-9 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer">
@@ -95,7 +97,7 @@ export default function GuestOrderTrackingPage() {
                 </button>
                 {["Pending", "AwaitingPayment", "Confirmed", "Processing"].includes(order.status) && (
                   <button type="button" onClick={handleCancelGuest} className="px-3 h-9 rounded-xl bg-rose-50 text-rose-600 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer">
-                    <Ban className="w-3.5 h-3.5" /> Cancel
+                    <Ban className="w-3.5 h-3.5" /> {t("guestTrack.cancel")}
                   </button>
                 )}
               </div>
@@ -103,10 +105,10 @@ export default function GuestOrderTrackingPage() {
 
             {order.shipments && order.shipments.length > 0 && (
               <div className="p-4 rounded-2xl bg-indigo-50/50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-900 space-y-2 text-xs">
-                <div className="font-bold flex items-center gap-2"><Truck className="w-4 h-4 text-indigo-600" /> Carrier & Tracking</div>
+                <div className="font-bold flex items-center gap-2"><Truck className="w-4 h-4 text-indigo-600" /> {t("guestTrack.carrierTracking")}</div>
                 {order.shipments.map((s) => (
                   <div key={s.id} className="space-y-1">
-                    <div>{s.carrier} • Tracking: <strong className="font-mono">{s.trackingNumber}</strong> • {s.status}</div>
+                    <div>{s.carrier} • {t("guestTrack.tracking")} <strong className="font-mono">{s.trackingNumber}</strong> • {s.status}</div>
                     {s.events.map((ev) => (
                       <div key={ev.id} className="text-[11px] text-slate-500">
                         {new Date(ev.occurredAt).toLocaleString()} — {ev.description}
@@ -118,7 +120,7 @@ export default function GuestOrderTrackingPage() {
             )}
 
             <div className="space-y-2 text-xs">
-              <div className="font-bold uppercase text-slate-400 flex items-center gap-1.5"><Package className="w-4 h-4" /> Items</div>
+              <div className="font-bold uppercase text-slate-400 flex items-center gap-1.5"><Package className="w-4 h-4" /> {t("guestTrack.items")}</div>
               {order.items.map((it, idx) => (
                 <div key={idx} className="flex justify-between py-2 border-b border-slate-100 dark:border-slate-800">
                   <span>{it.name} × {it.quantity}</span>
@@ -126,13 +128,13 @@ export default function GuestOrderTrackingPage() {
                 </div>
               ))}
               <div className="flex justify-between pt-2 text-sm font-black">
-                <span>Total</span>
+                <span>{t("guestTrack.total")}</span>
                 <span className="text-indigo-600">{order.totalAmount.toLocaleString()} EGP</span>
               </div>
             </div>
 
             <div className="space-y-2 text-xs">
-              <div className="font-bold uppercase text-slate-400 flex items-center gap-1.5"><Clock className="w-4 h-4" /> History</div>
+              <div className="font-bold uppercase text-slate-400 flex items-center gap-1.5"><Clock className="w-4 h-4" /> {t("guestTrack.history")}</div>
               {order.history.map((h, i) => (
                 <div key={i} className="flex justify-between text-slate-600 dark:text-slate-300">
                   <span><strong>{h.newStatus}</strong> {h.note ? `— ${h.note}` : ""}</span>
@@ -144,7 +146,7 @@ export default function GuestOrderTrackingPage() {
         )}
 
         <div className="text-center text-xs">
-          <Link to="/products" className="text-indigo-600 font-bold hover:underline">Continue Shopping →</Link>
+          <Link to="/products" className="text-indigo-600 font-bold hover:underline">{t("guestTrack.continueShopping")}</Link>
         </div>
       </div>
     </div>

@@ -17,7 +17,7 @@ export default function MobileBottomNav() {
   return (
     <nav
       className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-slate-900/95 backdrop-blur-md border-t border-slate-800 px-2 py-1 pb-[calc(env(safe-area-inset-bottom,0px)+6px)] shadow-2xl flex items-center justify-around text-slate-400"
-      aria-label="Mobile navigation bar"
+      aria-label={t("mobileNav.aria")}
     >
       {/* Home */}
       <NavLink

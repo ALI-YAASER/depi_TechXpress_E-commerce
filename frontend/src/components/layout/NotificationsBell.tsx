@@ -4,9 +4,11 @@ import { Bell, CheckCheck, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { enterpriseService, type NotificationItem } from "../../services/enterpriseService";
 import { useShop } from "../../context/ShopContext";
+import { useLanguage } from "../../context/LanguageContext";
 
 export default function NotificationsBell() {
   const { isAuthenticated } = useShop();
+  const { t } = useLanguage();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -56,8 +58,8 @@ export default function NotificationsBell() {
           void load();
         }}
         className="relative flex items-center justify-center w-9 h-9 rounded-full bg-white/5 hover:bg-white/15 border border-white/10 text-slate-200 transition-colors cursor-pointer"
-        aria-label="Notifications"
-        title="Notifications"
+        aria-label={t("notifications.label")}
+        title={t("notifications.label")}
       >
         <Bell className="w-4 h-4 text-cyan-400" />
         {unreadCount > 0 && (
@@ -86,7 +88,7 @@ export default function NotificationsBell() {
             <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-2">
                 <Bell className="w-4 h-4 text-indigo-600" />
-                <span className="font-black text-sm">Notifications ({unreadCount})</span>
+                <span className="font-black text-sm">{t("notifications.title", { count: unreadCount })}</span>
               </div>
               <div className="flex items-center gap-3">
                 {unreadCount > 0 && (
@@ -95,14 +97,14 @@ export default function NotificationsBell() {
                     onClick={handleMarkAll}
                     className="text-xs font-bold text-indigo-600 hover:underline inline-flex items-center gap-1 cursor-pointer"
                   >
-                    <CheckCheck className="w-3.5 h-3.5" /> Mark all read
+                    <CheckCheck className="w-3.5 h-3.5" /> {t("notifications.markAll")}
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => setOpen(false)}
                   className="w-8 h-8 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
-                  aria-label="Close notifications"
+                  aria-label={t("notifications.close")}
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -111,7 +113,7 @@ export default function NotificationsBell() {
 
             <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
               {items.length === 0 ? (
-                <div className="p-10 text-center text-xs text-slate-400">No notifications yet.</div>
+                <div className="p-10 text-center text-xs text-slate-400">{t("notifications.empty")}</div>
               ) : (
                 items.map((n) => (
                   <button

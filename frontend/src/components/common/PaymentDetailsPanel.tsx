@@ -176,7 +176,7 @@ export default function PaymentDetailsPanel({
   amount,
   onStripeHandle
 }: PaymentDetailsPanelProps) {
-  const { language } = useLanguage();
+  const { language, t } = useLanguage();
   const isAr = language === "ar";
   const { isAuthenticated, setIsCheckoutOpen } = useShop();
   const navigate = useNavigate();
@@ -257,7 +257,7 @@ export default function PaymentDetailsPanel({
               type="button"
               onClick={() => handleCopy(INSTAPAY_HANDLE, "ipa")}
               className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-cyan-100 text-slate-700 dark:text-slate-200 cursor-pointer"
-              title="Copy"
+              title={t("payment.copy")}
             >
               {copiedField === "ipa" ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
             </button>
@@ -272,7 +272,7 @@ export default function PaymentDetailsPanel({
               type="button"
               onClick={() => handleCopy(TRANSFER_PHONE, "ipa-phone")}
               className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-cyan-100 text-slate-700 dark:text-slate-200 cursor-pointer"
-              title="Copy"
+              title={t("payment.copy")}
             >
               {copiedField === "ipa-phone" ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
             </button>

@@ -70,14 +70,14 @@ export default function OrderDetailsPage() {
 
   const handleCancelOrder = async () => {
     if (!order) return;
-    const reason = window.prompt("Optional reason for cancellation:") ?? undefined;
+    const reason = window.prompt(t("orderDetails.cancelPrompt")) ?? undefined;
     setIsCancelling(true);
     try {
-      const updated = await orderService.cancelOrder(order.id, reason || "Customer requested cancellation");
+      const updated = await orderService.cancelOrder(order.id, reason || t("orderDetails.cancelDefaultReason"));
       setOrder(updated);
-      toast.success(`Order status updated to ${updated.status}`);
+      toast.success(t("orderDetails.cancelUpdated", { status: t(`status.${updated.status}`) }));
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || "Unable to cancel this order.");
+      toast.error(err?.response?.data?.message || t("orderDetails.cancelFailed"));
     } finally {
       setIsCancelling(false);
     }
@@ -92,9 +92,9 @@ export default function OrderDetailsPage() {
       setOrder(updated);
       setProofRef("");
       setProofNote("");
-      toast.success("Transfer reference submitted for finance verification.");
+      toast.success(t("orderDetails.proofSubmitted"));
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || "Failed to submit transfer reference.");
+      toast.error(err?.response?.data?.message || t("orderDetails.proofFailed"));
     } finally {
       setSubmittingProof(false);
     }
@@ -105,10 +105,10 @@ export default function OrderDetailsPage() {
     try {
       const res = await orderService.reorder(order.id);
       await refreshUser();
-      toast.success(`Added ${res.addedCount} item(s) to your cart.`);
+      toast.success(t("orderDetails.reorderSuccess", { count: res.addedCount }));
       navigate("/cart");
     } catch {
-      toast.error("Failed to reorder items.");
+      toast.error(t("orderDetails.reorderFailed"));
     }
   };
 
@@ -123,11 +123,11 @@ export default function OrderDetailsPage() {
         reason: rmaReason.trim(),
         items: [{ orderItemId: rmaItemId, quantity: rmaQty }],
       });
-      toast.success(`RMA ${rma.rmaNumber} created!`);
+      toast.success(t("orderDetails.rmaCreated", { rma: rma.rmaNumber }));
       setRmaOpen(false);
       await loadOrder();
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || "Unable to submit return/warranty claim.");
+      toast.error(err?.response?.data?.message || t("orderDetails.rmaFailed"));
     } finally {
       setSubmittingRma(false);
     }
@@ -172,16 +172,19 @@ export default function OrderDetailsPage() {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-200 dark:border-slate-800">
           <div>
             <div className="flex items-center gap-3 flex-wrap mb-1">
-              <h1 className="text-2xl sm:text-3xl font-black">Order #{order.orderNumber}</h1>
+              <h1 className="text-2xl sm:text-3xl font-black">{t("orderDetails.orderTitle", { num: order.orderNumber })}</h1>
               <span className="px-3 py-1 rounded-full text-xs font-black bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300">
-                {order.status}
+                {t(`status.${order.status}`)}
               </span>
               <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 dark:bg-slate-800">
-                Payment: {order.paymentStatus}
+                {t("orderDetails.payment")} {t(`paymentStatus.${order.paymentStatus}`)}
               </span>
             </div>
             <p className="text-xs text-slate-500">
-              Placed on {new Date(order.createdAt).toLocaleString()} • Method: {order.paymentMethod || "COD"}
+              {t("orderDetails.placedOn", {
+                date: new Date(order.createdAt).toLocaleString(),
+                method: order.paymentMethod ? t(`paymentMethod.${order.paymentMethod}`) : t("paymentMethod.CashOnDelivery"),
+              })}
             </p>
           </div>
 
@@ -191,14 +194,14 @@ export default function OrderDetailsPage() {
               onClick={() => window.print()}
               className="px-3.5 h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <Printer className="w-3.5 h-3.5" /> Invoice
+              <Printer className="w-3.5 h-3.5" /> {t("orderDetails.invoice")}
             </button>
             <button
               type="button"
               onClick={handleReorder}
               className="px-3.5 h-10 rounded-xl border border-indigo-200 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <RefreshCw className="w-3.5 h-3.5" /> Reorder
+              <RefreshCw className="w-3.5 h-3.5" /> {t("orderDetails.reorder")}
             </button>
             {canReturn && (
               <button
@@ -206,7 +209,7 @@ export default function OrderDetailsPage() {
                 onClick={() => setRmaOpen(true)}
                 className="px-3.5 h-10 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <RotateCcw className="w-3.5 h-3.5" /> Return / Warranty
+                <RotateCcw className="w-3.5 h-3.5" /> {t("orderDetails.returnWarranty")}
               </button>
             )}
             {canCancel && (
@@ -216,11 +219,11 @@ export default function OrderDetailsPage() {
                 onClick={handleCancelOrder}
                 className="px-3.5 h-10 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <Ban className="w-3.5 h-3.5" /> {order.paymentStatus === "Paid" ? "Request Cancellation" : t("orderDetails.cancelOrder")}
+                <Ban className="w-3.5 h-3.5" /> {order.paymentStatus === "Paid" ? t("orderDetails.requestCancellation") : t("orderDetails.cancelOrder")}
               </button>
             )}
             <a
-              href={`https://wa.me/201065712366?text=${encodeURIComponent(`Hello TechXpress, inquiry about Order #${order.orderNumber}.`)}`}
+              href={`https://wa.me/201065712366?text=${encodeURIComponent(t("orderDetails.waInquiry", { number: order.orderNumber }))}`}
               target="_blank"
               rel="noopener noreferrer"
               className="px-3.5 h-10 rounded-xl bg-emerald-600 text-white text-xs font-bold inline-flex items-center gap-1.5"
@@ -234,24 +237,24 @@ export default function OrderDetailsPage() {
         {needsPaymentProof && (
           <form onSubmit={handleSubmitProof} className="p-5 rounded-2xl bg-cyan-50 dark:bg-cyan-950/30 border border-cyan-200 dark:border-cyan-900 space-y-3 print:hidden">
             <div className="font-bold text-xs flex items-center gap-2 text-cyan-900 dark:text-cyan-200">
-              <Upload className="w-4 h-4" /> Submit {order.paymentMethod} Transfer Reference
+              <Upload className="w-4 h-4" /> {t("orderDetails.submitProofTitle", { method: t(`paymentMethod.${order.paymentMethod}`) })}
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <input
                 required
-                placeholder="Transaction / Reference Number"
+                placeholder={t("orderDetails.proofRefPlaceholder")}
                 value={proofRef}
                 onChange={(e) => setProofRef(e.target.value)}
                 className="h-9 px-3 rounded-xl border bg-white dark:bg-slate-900 text-xs"
               />
               <input
-                placeholder="Sender phone / note (optional)"
+                placeholder={t("orderDetails.proofNotePlaceholder")}
                 value={proofNote}
                 onChange={(e) => setProofNote(e.target.value)}
                 className="h-9 px-3 rounded-xl border bg-white dark:bg-slate-900 text-xs"
               />
               <button type="submit" disabled={submittingProof} className="h-9 rounded-xl bg-cyan-700 text-white text-xs font-bold cursor-pointer">
-                {submittingProof ? "Submitting..." : "Submit Proof"}
+                {submittingProof ? t("orderDetails.submitting") : t("orderDetails.submitProof")}
               </button>
             </div>
           </form>
@@ -260,7 +263,7 @@ export default function OrderDetailsPage() {
         {/* Fulfillment Stepper */}
         <div className="p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
           <h2 className="text-xs font-extrabold uppercase text-slate-400 mb-5 flex items-center gap-2">
-            <Clock className="w-4 h-4 text-indigo-600" /> Order Progress
+            <Clock className="w-4 h-4 text-indigo-600" /> {t("orderDetails.progress")}
           </h2>
           {currentStageIndex === -1 ? (
             <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/30 text-xs font-bold">
@@ -297,7 +300,7 @@ export default function OrderDetailsPage() {
                       <div className="font-bold text-sm">{item.name}</div>
                       <div className="text-slate-500">
                         SKU: {item.sku || "N/A"} {item.variantSnapshot ? `• ${item.variantSnapshot}` : ""} • Qty {item.quantity} •{" "}
-                        {item.warrantyMonths ? `${item.warrantyMonths}m Warranty` : "Standard"}
+                        {item.warrantyMonths ? t("orderDetails.itemWarranty", { count: item.warrantyMonths }) : t("orderDetails.standard")}
                       </div>
                     </div>
                     <div className="text-end">
@@ -362,27 +365,27 @@ export default function OrderDetailsPage() {
                   <div>{order.address.city}</div>
                   <div>{order.address.street} {order.address.buildingNumber || ""}</div>
                   {order.address.additionalDetails && <div className="italic text-slate-400">{order.address.additionalDetails}</div>}
-                  <div className="text-slate-500 pt-1">Phone: {order.address.phoneNumber}</div>
+                  <div className="text-slate-500 pt-1">{t("orderDetails.phone", { phone: order.address.phoneNumber })}</div>
                 </>
               ) : (
-                <p className="text-slate-400">Archived address</p>
+                <p className="text-slate-400">{t("orderDetails.archivedAddress")}</p>
               )}
             </div>
 
             <div className="p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs space-y-2.5">
               <h3 className="font-extrabold uppercase text-slate-400">{t("orderDetails.financialStatement")}</h3>
-              <div className="flex justify-between"><span>Subtotal</span><strong>{order.subtotal.toLocaleString()} EGP</strong></div>
-              <div className="flex justify-between"><span>Shipping</span><strong>{order.shippingCost === 0 ? "Free" : `${order.shippingCost.toLocaleString()} EGP`}</strong></div>
-              {(order.taxAmount ?? 0) > 0 && <div className="flex justify-between"><span>VAT / Tax</span><strong>{order.taxAmount?.toLocaleString()} EGP</strong></div>}
-              {order.discountAmount > 0 && <div className="flex justify-between text-emerald-600 font-bold"><span>Discount ({order.couponCode})</span><span>-{order.discountAmount.toLocaleString()} EGP</span></div>}
+              <div className="flex justify-between"><span>{t("orderDetails.subtotal")}</span><strong>{order.subtotal.toLocaleString()} EGP</strong></div>
+              <div className="flex justify-between"><span>{t("orderDetails.shipping")}</span><strong>{order.shippingCost === 0 ? t("common.free") : `${order.shippingCost.toLocaleString()} EGP`}</strong></div>
+              {(order.taxAmount ?? 0) > 0 && <div className="flex justify-between"><span>{t("orderDetails.vat")}</span><strong>{order.taxAmount?.toLocaleString()} EGP</strong></div>}
+              {order.discountAmount > 0 && <div className="flex justify-between text-emerald-600 font-bold"><span>{t("orderDetails.discountWithCode", { code: order.couponCode ?? "" })}</span><span>-{order.discountAmount.toLocaleString()} EGP</span></div>}
               <div className="flex justify-between text-base font-black pt-3 border-t border-slate-200 dark:border-slate-800">
-                <span>Total</span>
+                <span>{t("orderDetails.total")}</span>
                 <span className="text-indigo-600">{order.totalAmount.toLocaleString()} EGP</span>
               </div>
 
               {order.refunds && order.refunds.length > 0 && (
                 <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-1 text-emerald-700">
-                  <div className="font-bold">Refunds Issued:</div>
+                  <div className="font-bold">{t("orderDetails.refundsIssued")}</div>
                   {order.refunds.map((rf) => (
                     <div key={rf.id} className="flex justify-between">
                       <span>{rf.reason}</span>
@@ -405,36 +408,36 @@ export default function OrderDetailsPage() {
       {rmaOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
           <form onSubmit={handleOpenRma} className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 space-y-4 border border-slate-200 dark:border-slate-800 text-xs">
-            <h3 className="font-black text-base">Request Return, Replacement or Warranty Claim</h3>
+            <h3 className="font-black text-base">{t("orderDetails.rmaTitle")}</h3>
             <div>
-              <label className="font-bold block mb-1">Request Type</label>
+              <label className="font-bold block mb-1">{t("orderDetails.rmaType")}</label>
               <select value={rmaType} onChange={(e) => setRmaType(e.target.value as any)} className="w-full h-9 px-3 rounded-xl border bg-white dark:bg-slate-950">
-                <option value="Return">Return & Refund</option>
-                <option value="Replacement">Replacement</option>
-                <option value="Exchange">Exchange</option>
-                <option value="WarrantyClaim">Hardware Warranty Claim</option>
+                <option value="Return">{t("rmaType.Return")}</option>
+                <option value="Replacement">{t("rmaType.Replacement")}</option>
+                <option value="Exchange">{t("rmaType.Exchange")}</option>
+                <option value="WarrantyClaim">{t("rmaType.WarrantyClaim")}</option>
               </select>
             </div>
             <div>
-              <label className="font-bold block mb-1">Item</label>
+              <label className="font-bold block mb-1">{t("orderDetails.item")}</label>
               <select value={rmaItemId} onChange={(e) => setRmaItemId(Number(e.target.value))} className="w-full h-9 px-3 rounded-xl border bg-white dark:bg-slate-950">
                 {order.items.map((it) => (
-                  <option key={it.orderItemId} value={it.orderItemId}>{it.name} (Purchased: {it.quantity})</option>
+                  <option key={it.orderItemId} value={it.orderItemId}>{it.name} {t("orderDetails.purchased", { qty: it.quantity })}</option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="font-bold block mb-1">Quantity</label>
+              <label className="font-bold block mb-1">{t("orderDetails.quantity")}</label>
               <input type="number" min={1} max={10} value={rmaQty} onChange={(e) => setRmaQty(Number(e.target.value))} className="w-full h-9 px-3 rounded-xl border bg-white dark:bg-slate-950" />
             </div>
             <div>
-              <label className="font-bold block mb-1">Reason *</label>
-              <textarea required rows={3} value={rmaReason} onChange={(e) => setRmaReason(e.target.value)} placeholder="Describe issue or return reason..." className="w-full p-3 rounded-xl border bg-white dark:bg-slate-950" />
+              <label className="font-bold block mb-1">{t("orderDetails.reasonRequired")}</label>
+              <textarea required rows={3} value={rmaReason} onChange={(e) => setRmaReason(e.target.value)} placeholder={t("orderDetails.reasonPlaceholder")} className="w-full p-3 rounded-xl border bg-white dark:bg-slate-950" />
             </div>
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setRmaOpen(false)} className="px-4 h-9 rounded-xl border font-bold cursor-pointer">Cancel</button>
+              <button type="button" onClick={() => setRmaOpen(false)} className="px-4 h-9 rounded-xl border font-bold cursor-pointer">{t("common.cancel")}</button>
               <button type="submit" disabled={submittingRma} className="px-4 h-9 rounded-xl bg-indigo-600 text-white font-bold cursor-pointer">
-                {submittingRma ? "Submitting..." : "Submit Request"}
+                {submittingRma ? t("common.submitting") : t("orderDetails.submitRequest")}
               </button>
             </div>
           </form>

@@ -1,5 +1,6 @@
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useShop } from "../../context/ShopContext";
+import { useLanguage } from "../../context/LanguageContext";
 
 export function RequireAuth() {
   const { isAuthenticated } = useShop();
@@ -14,6 +15,7 @@ export function RequireAuth() {
 
 export function RequireAdmin() {
   const { isAuthenticated, isAdmin, user } = useShop();
+  const { t } = useLanguage();
   const location = useLocation();
 
   if (!isAuthenticated) {
@@ -24,7 +26,7 @@ export function RequireAdmin() {
   if (!user) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 text-xs font-bold text-slate-500">
-        Verifying permissions...
+        {t("common.verifyingPermissions")}
       </div>
     );
   }

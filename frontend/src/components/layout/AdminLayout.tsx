@@ -31,11 +31,11 @@ export default function AdminLayout() {
     { to: "/admin/categories", label: t("admin.categoriesBrands"), icon: Tags, perm: "categories.manage" },
     { to: "/admin/orders", label: t("admin.orders"), icon: ClipboardList, perm: "orders.view" },
     { to: "/admin/inventory", label: t("admin.inventory"), icon: Warehouse, perm: "inventory.view" },
-    { to: "/admin/finance", label: "Finance & Refunds", icon: Wallet, perm: "finance.view" },
-    { to: "/admin/returns", label: "Returns & RMA", icon: RotateCcw, perm: "returns.manage" },
-    { to: "/admin/customers", label: "Customers", icon: Users, perm: "customers.view" },
-    { to: "/admin/staff", label: "Staff & Roles", icon: ShieldCheck, perm: "staff.manage" },
-    { to: "/admin/audit-logs", label: "Audit Logs", icon: FileSearch, perm: "audit.view" },
+    { to: "/admin/finance", label: t("admin.finance"), icon: Wallet, perm: "finance.view" },
+    { to: "/admin/returns", label: t("admin.returns"), icon: RotateCcw, perm: "returns.manage" },
+    { to: "/admin/customers", label: t("admin.customers"), icon: Users, perm: "customers.view" },
+    { to: "/admin/staff", label: t("admin.staff"), icon: ShieldCheck, perm: "staff.manage" },
+    { to: "/admin/audit-logs", label: t("admin.auditLogs"), icon: FileSearch, perm: "audit.view" },
   ].filter((item) => !item.perm || hasPermission(item.perm));
 
   return (

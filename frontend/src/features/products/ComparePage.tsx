@@ -116,7 +116,7 @@ export default function ComparePage() {
       <div className="bg-slate-950 text-white py-10 sm:py-14 border-b border-slate-800">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
-            <nav className="flex items-center gap-2 text-xs text-slate-400 mb-3" aria-label="Breadcrumb">
+            <nav className="flex items-center gap-2 text-xs text-slate-400 mb-3" aria-label={t("compare.breadcrumbAria")}>
               <Link to="/" className="hover:text-white transition-colors">{t("common.home")}</Link>
               <span>/</span>
               <span className="text-white font-semibold">{t("compare.breadcrumb")}</span>
@@ -148,7 +148,7 @@ export default function ComparePage() {
         {loadingSpecs ? (
           <div className="py-20 text-center">
             <Loader2 className="w-8 h-8 text-indigo-600 animate-spin mx-auto mb-2" />
-            <p className="text-xs text-slate-500">Loading technical specifications...</p>
+            <p className="text-xs text-slate-500">{t("compare.loadingSpecs")}</p>
           </div>
         ) : comparedProducts.length === 0 ? (
           <div className="max-w-xl mx-auto py-16 text-center space-y-6 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-8 shadow-sm">
@@ -328,32 +328,32 @@ export default function ComparePage() {
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
                   <tr>
-                    <td className="p-4 font-bold text-slate-500">Availability</td>
+                    <td className="p-4 font-bold text-slate-500">{t("compare.availability")}</td>
                     {comparedProducts.map((p) => (
                       <td key={p.id} className="p-4 border-s border-slate-100 dark:border-slate-800 font-semibold">
                         {p.inStock ? (
                           <span className="text-emerald-600 inline-flex items-center gap-1">
-                            <CheckCircle2 className="w-3.5 h-3.5" /> In Stock ({p.availableQuantity ?? p.stockQuantity})
+                            <CheckCircle2 className="w-3.5 h-3.5" /> {t("compare.inStockCount", { count: p.availableQuantity ?? p.stockQuantity })}
                           </span>
                         ) : (
-                          <span className="text-rose-500">Out of Stock</span>
+                          <span className="text-rose-500">{t("compare.outOfStock")}</span>
                         )}
                       </td>
                     ))}
                   </tr>
                   <tr>
-                    <td className="p-4 font-bold text-slate-500">Condition & Warranty</td>
+                    <td className="p-4 font-bold text-slate-500">{t("compare.conditionWarranty")}</td>
                     {comparedProducts.map((p) => (
                       <td key={p.id} className="p-4 border-s border-slate-100 dark:border-slate-800 font-semibold">
-                        {p.condition || "New"} • {p.warrantyMonths ?? 12} Months
+                        {t(`condition.${p.condition || "New"}`)} • {t("compare.months", { count: p.warrantyMonths ?? 12 })}
                       </td>
                     ))}
                   </tr>
                   <tr>
-                    <td className="p-4 font-bold text-slate-500">Customer Rating</td>
+                    <td className="p-4 font-bold text-slate-500">{t("compare.customerRating")}</td>
                     {comparedProducts.map((p) => (
                       <td key={p.id} className="p-4 border-s border-slate-100 dark:border-slate-800 font-bold">
-                        {(p.averageRating ?? 0).toFixed(1)} / 5 ({p.reviewCount ?? 0} reviews)
+                        {(p.averageRating ?? 0).toFixed(1)} / 5 ({t("compare.reviewsCount", { count: p.reviewCount ?? 0 })})
                       </td>
                     ))}
                   </tr>

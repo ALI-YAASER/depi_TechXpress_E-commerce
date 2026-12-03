@@ -24,7 +24,7 @@ export default function MarqueeTicker({ items }: { items?: TickerItem[] }) {
   return (
     <div
       className="relative w-full bg-indigo-600 text-white py-2.5 sm:py-3 overflow-hidden select-none border-y border-indigo-700 shadow-sm group cursor-pointer"
-      aria-label="Tech store highlights and guarantees"
+      aria-label={t("ticker.aria")}
       role="region"
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}

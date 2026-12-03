@@ -269,14 +269,14 @@ export default function ProductsPage() {
                     setCurrentPage(1);
                   }}
                 />
-                <span>Featured Devices Only</span>
+                <span>{t("products.featuredOnly")}</span>
               </label>
             </div>
 
             {/* Condition */}
             {(facets?.conditions?.length ?? 0) > 0 && (
               <div className="space-y-2 pt-3 border-t border-slate-100 dark:border-slate-800">
-                <span className="text-xs font-black uppercase text-slate-400 block">Condition</span>
+                <span className="text-xs font-black uppercase text-slate-400 block">{t("products.condition")}</span>
                 <div className="flex flex-wrap gap-1.5">
                   <button
                     type="button"
@@ -409,7 +409,7 @@ export default function ProductsPage() {
             {/* Dynamic Specification Facets */}
             {facets?.specifications && Object.keys(facets.specifications).length > 0 && (
               <div className="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-                <span className="text-xs font-black uppercase text-slate-400 block">Specifications</span>
+                <span className="text-xs font-black uppercase text-slate-400 block">{t("products.specifications")}</span>
                 {Object.entries(facets.specifications).map(([specName, values]) => (
                   <div key={specName} className="space-y-1">
                     <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200 block">{specName}</span>
@@ -448,7 +448,7 @@ export default function ProductsPage() {
               </div>
             ) : isError ? (
               <div className="py-20 text-center bg-white dark:bg-slate-900 rounded-3xl border border-rose-200 p-8 space-y-3">
-                <p className="text-sm font-bold text-rose-600">Unable to load products from the server.</p>
+                <p className="text-sm font-bold text-rose-600">{t("products.loadFailed")}</p>
                 <button
                   type="button"
                   onClick={() => void refetch()}

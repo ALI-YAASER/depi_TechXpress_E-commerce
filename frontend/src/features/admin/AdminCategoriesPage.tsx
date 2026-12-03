@@ -9,8 +9,10 @@ import {
 import { api } from "../../lib/axios";
 import { MOCK_CATEGORIES, MOCK_BRANDS } from "../../services/mockData";
 import type { CategoryDto, BrandDto } from "../../types/product";
+import { useLanguage } from "../../context/LanguageContext";
 
 export default function AdminCategoriesPage() {
+  const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<"categories" | "brands">("categories");
   const [categories, setCategories] = useState<CategoryDto[]>(MOCK_CATEGORIES);
   const [brands, setBrands] = useState<BrandDto[]>(MOCK_BRANDS);
@@ -68,7 +70,7 @@ export default function AdminCategoriesPage() {
       setCatName("");
       setCatSlug("");
     } catch (err: any) {
-      setErrorMsg(err?.response?.data?.message || "Failed to create category on backend.");
+      setErrorMsg(err?.response?.data?.message || t("adminCat.errCategory"));
     }
   };
 
@@ -86,27 +88,27 @@ export default function AdminCategoriesPage() {
       setShowBrandModal(false);
       setBrandName("");
     } catch (err: any) {
-      setErrorMsg(err?.response?.data?.message || "Failed to create brand on backend.");
+      setErrorMsg(err?.response?.data?.message || t("adminCat.errBrand"));
     }
   };
 
   const handleDeleteCategory = async (id: number) => {
-    if (!window.confirm("Are you sure you want to delete this category?")) return;
+    if (!window.confirm(t("adminCat.confirmDeleteCategory"))) return;
     try {
       await api.delete(`/categories/${id}`);
       loadData();
     } catch (err: any) {
-      alert(err?.response?.data?.message || "Cannot delete category that contains active products.");
+      alert(err?.response?.data?.message || t("adminCat.errDeleteCategory"));
     }
   };
 
   const handleDeleteBrand = async (id: number) => {
-    if (!window.confirm("Are you sure you want to delete this brand?")) return;
+    if (!window.confirm(t("adminCat.confirmDeleteBrand"))) return;
     try {
       await api.delete(`/brands/${id}`);
       loadData();
     } catch (err: any) {
-      alert(err?.response?.data?.message || "Cannot delete brand that contains active products.");
+      alert(err?.response?.data?.message || t("adminCat.errDeleteBrand"));
     }
   };
 
@@ -117,10 +119,10 @@ export default function AdminCategoriesPage() {
         <div className="flex items-center gap-3">
           <div>
             <h1 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-              Categories & Hardware Brands
+              {t("adminCat.heading")}
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Organize TechXpress hardware catalog taxonomies, device segments, and manufacturer partnerships.
+              {t("adminCat.subheading")}
             </p>
           </div>
           {isLoading && (
@@ -138,7 +140,7 @@ export default function AdminCategoriesPage() {
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-md shadow-indigo-600/20 transition-all cursor-pointer shrink-0 self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
-          <span>{activeTab === "categories" ? "Add New Category" : "Add New Brand"}</span>
+          <span>{activeTab === "categories" ? t("adminCat.addCategory") : t("adminCat.addBrand")}</span>
         </button>
       </div>
 
@@ -160,7 +162,7 @@ export default function AdminCategoriesPage() {
           }`}
         >
           <Tags className="w-4 h-4" />
-          <span>Product Categories ({categories.length})</span>
+          <span>{t("adminCat.productCategories", { count: categories.length })}</span>
         </button>
 
         <button
@@ -173,7 +175,7 @@ export default function AdminCategoriesPage() {
           }`}
         >
           <Award className="w-4 h-4" />
-          <span>Official Brands & OEMs ({brands.length})</span>
+          <span>{t("adminCat.officialBrands", { count: brands.length })}</span>
         </button>
       </div>
 
@@ -190,26 +192,26 @@ export default function AdminCategoriesPage() {
                   <h3 className="font-extrabold text-sm text-slate-900 dark:text-white">{cat.name}</h3>
                   <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-md">
                     <CheckCircle2 className="w-3 h-3" />
-                    <span>Active</span>
+                    <span>{t("adminCat.active")}</span>
                   </span>
                 </div>
                 <div className="text-[11px] text-slate-400 font-mono">
-                  Slug: /{cat.slug}
+                  {t("adminCat.slug", { slug: cat.slug })}
                 </div>
                 <p className="text-xs text-slate-600 dark:text-slate-300">
-                  {cat.description || "Consumer & professional electronic computing hardware category."}
+                  {cat.description || t("adminCat.defaultDescription")}
                 </p>
               </div>
 
               <div className="pt-4 mt-4 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between">
                 <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
-                  {cat.productCount ?? 0} SKUs listed
+                  {t("adminCat.skusListed", { count: cat.productCount ?? 0 })}
                 </span>
                 <button
                   type="button"
                   onClick={() => handleDeleteCategory(cat.id)}
                   className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                  title="Delete category"
+                  title={t("adminCat.deleteCategory")}
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
@@ -235,7 +237,7 @@ export default function AdminCategoriesPage() {
                   {b.name}
                 </h4>
                 <div className="text-[10px] text-slate-400 mt-0.5">
-                  {b.productCount ?? 0} Products
+                  {t("adminCat.productsCount", { count: b.productCount ?? 0 })}
                 </div>
               </div>
 
@@ -244,7 +246,7 @@ export default function AdminCategoriesPage() {
                   type="button"
                   onClick={() => handleDeleteBrand(b.id)}
                   className="text-slate-400 hover:text-rose-600 p-1 rounded transition-colors cursor-pointer"
-                  title="Remove Brand"
+                  title={t("adminCat.removeBrand")}
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -263,16 +265,16 @@ export default function AdminCategoriesPage() {
           />
           <div className="relative z-10 w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800">
             <h3 className="font-black text-lg text-slate-900 dark:text-white mb-1">
-              Add Hardware Category
+              {t("adminCat.addCategoryTitle")}
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
-              Create a new category for products in the TechXpress catalog.
+              {t("adminCat.addCategoryDesc")}
             </p>
 
             <form onSubmit={handleAddCategory} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
-                  Category Name *
+                  {t("adminCat.categoryName")}
                 </label>
                 <input
                   type="text"
@@ -284,20 +286,20 @@ export default function AdminCategoriesPage() {
                       setCatSlug(e.target.value.toLowerCase().replace(/[^a-z0-9]+/g, "-"));
                     }
                   }}
-                  placeholder="e.g. Smart Wearables"
+                  placeholder={t("adminCat.categoryNamePlaceholder")}
                   className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-semibold focus:outline-none focus:border-indigo-600"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
-                  URL Slug (Optional)
+                  {t("adminCat.urlSlug")}
                 </label>
                 <input
                   type="text"
                   value={catSlug}
                   onChange={(e) => setCatSlug(e.target.value)}
-                  placeholder="e.g. smart-wearables"
+                  placeholder={t("adminCat.urlSlugPlaceholder")}
                   className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-semibold focus:outline-none focus:border-indigo-600"
                 />
               </div>
@@ -308,13 +310,13 @@ export default function AdminCategoriesPage() {
                   onClick={() => setShowCatModal(false)}
                   className="flex-1 h-10 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
                 >
-                  Cancel
+                  {t("adminCat.cancel")}
                 </button>
                 <button
                   type="submit"
                   className="flex-1 h-10 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer"
                 >
-                  Save Category
+                  {t("adminCat.saveCategory")}
                 </button>
               </div>
             </form>
@@ -331,23 +333,23 @@ export default function AdminCategoriesPage() {
           />
           <div className="relative z-10 w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800">
             <h3 className="font-black text-lg text-slate-900 dark:text-white mb-1">
-              Add Partner Brand / OEM
+              {t("adminCat.addBrandTitle")}
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
-              Add a verified hardware manufacturer brand to the store.
+              {t("adminCat.addBrandDesc")}
             </p>
 
             <form onSubmit={handleAddBrand} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
-                  Brand / Manufacturer Name *
+                  {t("adminCat.brandName")}
                 </label>
                 <input
                   type="text"
                   required
                   value={brandName}
                   onChange={(e) => setBrandName(e.target.value)}
-                  placeholder="e.g. NVIDIA, Corsair, Microsoft"
+                  placeholder={t("adminCat.brandNamePlaceholder")}
                   className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-semibold focus:outline-none focus:border-indigo-600"
                 />
               </div>
@@ -358,13 +360,13 @@ export default function AdminCategoriesPage() {
                   onClick={() => setShowBrandModal(false)}
                   className="flex-1 h-10 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
                 >
-                  Cancel
+                  {t("adminCat.cancel")}
                 </button>
                 <button
                   type="submit"
                   className="flex-1 h-10 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer"
                 >
-                  Save Brand
+                  {t("adminCat.saveBrand")}
                 </button>
               </div>
             </form>

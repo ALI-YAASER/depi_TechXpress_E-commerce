@@ -84,7 +84,7 @@ export default function QuickViewModal() {
                     type="button"
                     onClick={handlePrev}
                     className="absolute left-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 dark:bg-slate-800/90 hover:bg-white text-slate-900 dark:text-white shadow-md border border-slate-200 dark:border-slate-800 flex items-center justify-center transition-all cursor-pointer"
-                    aria-label="Previous image"
+                    aria-label={t("common.previousImage")}
                   >
                     <ChevronLeft className="w-5 h-5" />
                   </button>
@@ -92,7 +92,7 @@ export default function QuickViewModal() {
                     type="button"
                     onClick={handleNext}
                     className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 dark:bg-slate-800/90 hover:bg-white text-slate-900 dark:text-white shadow-md border border-slate-200 dark:border-slate-800 flex items-center justify-center transition-all cursor-pointer"
-                    aria-label="Next image"
+                    aria-label={t("common.nextImage")}
                   >
                     <ChevronRight className="w-5 h-5" />
                   </button>

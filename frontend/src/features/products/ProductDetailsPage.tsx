@@ -94,7 +94,7 @@ export default function ProductDetailsPage() {
     e.preventDefault();
     if (!product) return;
     if (reviewComment.trim().length < 5) {
-      toast.error("Please enter at least 5 characters for your review.");
+      toast.error(t("productDetails.reviewTooShort"));
       return;
     }
     setSubmittingReview(true);
@@ -108,9 +108,9 @@ export default function ProductDetailsPage() {
       setReviews((prev) => [saved, ...prev.filter((r) => r.id !== saved.id)]);
       setReviewTitle("");
       setReviewComment("");
-      toast.success("Thank you! Your review has been published.");
+      toast.success(t("productDetails.reviewPublished"));
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || "Failed to publish review.");
+      toast.error(err?.response?.data?.message || t("productDetails.reviewFailed"));
     } finally {
       setSubmittingReview(false);
     }
@@ -159,7 +159,7 @@ export default function ProductDetailsPage() {
   return (
     <div className="pb-24 bg-slate-50 dark:bg-slate-950">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
-        <nav className="flex items-center gap-2 text-xs font-semibold text-slate-400 flex-wrap" aria-label="Breadcrumb">
+        <nav className="flex items-center gap-2 text-xs font-semibold text-slate-400 flex-wrap" aria-label={t("productDetails.breadcrumbAria")}>
           <Link to="/" className="hover:text-indigo-600">{t("common.home")}</Link>
           <span>/</span>
           <Link to="/products" className="hover:text-indigo-600">{t("common.catalog")}</Link>
@@ -258,10 +258,10 @@ export default function ProductDetailsPage() {
                 {activeInStock ? (
                   <span className="text-xs text-emerald-600 font-extrabold flex items-center gap-1">
                     <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                    In Stock ({activeStock} units available)
+                    {t("productDetails.activeStock", { count: activeStock })}
                   </span>
                 ) : (
-                  <span className="text-xs text-rose-600 font-extrabold">Out of Stock</span>
+                  <span className="text-xs text-rose-600 font-extrabold">{t("productDetails.outOfStock")}</span>
                 )}
               </div>
 
@@ -270,7 +270,7 @@ export default function ProductDetailsPage() {
                 <div className="flex items-center gap-3 text-xs text-slate-400 mt-2 font-mono">
                   <span>SKU: {activeSku}</span>
                   <span>•</span>
-                  <span>{activeWarranty > 0 ? `${activeWarranty} Months Official Warranty` : "No Manufacturer Warranty"}</span>
+                  <span>{activeWarranty > 0 ? t("productDetails.warrantyMonths", { count: activeWarranty }) : t("productDetails.noWarranty")}</span>
                 </div>
               </div>
 
@@ -286,13 +286,13 @@ export default function ProductDetailsPage() {
                   ))}
                 </div>
                 <span className="font-bold">{(product.averageRating ?? 0).toFixed(1)} / 5.0</span>
-                <span className="text-slate-400">({product.reviewCount ?? reviews.length} reviews)</span>
+                <span className="text-slate-400">{t("productDetails.reviewCount", { count: product.reviewCount ?? reviews.length })}</span>
               </div>
 
               {/* Variants Selector */}
               {product.variants && product.variants.length > 0 && (
                 <div className="space-y-2">
-                  <span className="text-xs font-bold uppercase text-slate-500 block">Configuration / Variant</span>
+                  <span className="text-xs font-bold uppercase text-slate-500 block">{t("productDetails.configuration")}</span>
                   <div className="flex flex-wrap gap-2">
                     {product.variants.map((v) => {
                       const active = selectedVariant?.id === v.id;
@@ -383,7 +383,7 @@ export default function ProductDetailsPage() {
                     onClick={() => addToCart(product, quantity, "", selectedVariant)}
                   >
                     <ShoppingBag className="w-5 h-5" />
-                    <span>{activeInStock ? t("productDetails.addToCartQty", { qty: quantity }) : "Out of Stock"}</span>
+                    <span>{activeInStock ? t("productDetails.addToCartQty", { qty: quantity }) : t("productDetails.outOfStock")}</span>
                   </button>
                 </div>
 
@@ -500,13 +500,13 @@ export default function ProductDetailsPage() {
           {/* Customer Reviews */}
           <div className="mt-14 pt-10 border-t border-slate-200 dark:border-slate-800 space-y-6">
             <div className="flex items-center justify-between flex-wrap gap-2">
-              <h2 className="text-xl font-black">Customer Reviews ({reviews.length})</h2>
-              <div className="text-xs text-slate-500">Verified buyers carry an automatic badge</div>
+              <h2 className="text-xl font-black">{t("productDetails.customerReviews", { count: reviews.length })}</h2>
+              <div className="text-xs text-slate-500">{t("productDetails.verifiedBuyerBadge")}</div>
             </div>
 
             {isAuthenticated && (
               <form onSubmit={handleSubmitReview} className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
-                <div className="font-bold text-xs">Write or Update Your Review</div>
+                <div className="font-bold text-xs">{t("productDetails.writeReview")}</div>
                 <div className="flex items-center gap-3 flex-wrap">
                   <select
                     value={reviewRating}
@@ -514,12 +514,12 @@ export default function ProductDetailsPage() {
                     className="h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-bold bg-white dark:bg-slate-950"
                   >
                     {[5, 4, 3, 2, 1].map((n) => (
-                      <option key={n} value={n}>{n} Stars</option>
+                      <option key={n} value={n}>{t("productDetails.stars", { count: n })}</option>
                     ))}
                   </select>
                   <input
                     type="text"
-                    placeholder="Review headline (optional)"
+                    placeholder={t("productDetails.reviewHeadlinePlaceholder")}
                     value={reviewTitle}
                     onChange={(e) => setReviewTitle(e.target.value)}
                     className="flex-1 min-w-[200px] h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-800 text-xs bg-white dark:bg-slate-950"
@@ -528,7 +528,7 @@ export default function ProductDetailsPage() {
                 <textarea
                   required
                   rows={3}
-                  placeholder="Share performance, build quality, or real usage feedback..."
+                  placeholder={t("productDetails.reviewBodyPlaceholder")}
                   value={reviewComment}
                   onChange={(e) => setReviewComment(e.target.value)}
                   className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-800 text-xs bg-white dark:bg-slate-950"
@@ -538,14 +538,14 @@ export default function ProductDetailsPage() {
                   disabled={submittingReview}
                   className="px-5 h-9 rounded-xl bg-indigo-600 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                 >
-                  {submittingReview ? "Submitting..." : "Publish Review"}
+                  {submittingReview ? t("common.submitting") : t("productDetails.publishReview")}
                 </button>
               </form>
             )}
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {reviews.length === 0 ? (
-                <p className="text-xs text-slate-400">No reviews yet. Be the first to review this product.</p>
+                <p className="text-xs text-slate-400">{t("productDetails.noReviews")}</p>
               ) : (
                 reviews.map((rev) => (
                   <div key={rev.id} className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
