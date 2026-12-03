@@ -8,7 +8,6 @@ import {
   AlertTriangle,
   Wallet,
   RotateCcw,
-  HeadphonesIcon,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -135,7 +134,7 @@ export default function AdminDashboard() {
 
       {/* Pending Action Queues */}
       {pt && (
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
           <Link to="/admin/orders" className="p-3.5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-900 hover:border-indigo-400">
             <span className="text-slate-500 block font-semibold">Orders to Process</span>
             <strong className="text-lg text-indigo-700 dark:text-indigo-300">{pt.pendingOrdersCount}</strong>
@@ -151,10 +150,6 @@ export default function AdminDashboard() {
           <Link to="/admin/returns" className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 hover:border-rose-400">
             <span className="text-slate-500 font-semibold flex items-center gap-1"><RotateCcw className="w-3.5 h-3.5" /> Open RMAs</span>
             <strong className="text-lg text-rose-700">{pt.openReturnsCount}</strong>
-          </Link>
-          <Link to="/admin/support" className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 hover:border-emerald-400">
-            <span className="text-slate-500 font-semibold flex items-center gap-1"><HeadphonesIcon className="w-3.5 h-3.5" /> Support Tickets</span>
-            <strong className="text-lg text-emerald-700">{pt.openSupportTicketsCount}</strong>
           </Link>
         </div>
       )}

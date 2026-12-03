@@ -443,10 +443,7 @@ export default function ProfilePage() {
                   </div>
                 </div>
               </div>
-              <div className="flex items-center justify-between pt-2">
-                <Link to="/support" className="text-xs font-bold text-indigo-600 hover:underline">
-                  Need Help? Support Desk →
-                </Link>
+              <div className="flex items-center justify-end pt-2">
                 <button
                   type="submit"
                   disabled={savingProfile}

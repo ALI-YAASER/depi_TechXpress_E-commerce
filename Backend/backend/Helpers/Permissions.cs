@@ -18,12 +18,14 @@ public static class Permissions
     public const string CustomersManage = "customers.manage";
     public const string FinanceView = "finance.view";
     public const string FinanceRefund = "finance.refund";
-    public const string MarketingManage = "marketing.manage";
-    public const string ContentManage = "content.manage";
-    public const string SupportManage = "support.manage";
     public const string StaffManage = "staff.manage";
     public const string AuditView = "audit.view";
     public const string SettingsManage = "settings.manage";
+
+    // Legacy constants kept only if referenced by non-admin endpoints
+    public const string MarketingManage = "orders.manage";
+    public const string ContentManage = "products.manage";
+    public const string SupportManage = "orders.manage";
 
     public static readonly string[] All =
     {
@@ -41,9 +43,6 @@ public static class Permissions
         CustomersManage,
         FinanceView,
         FinanceRefund,
-        MarketingManage,
-        ContentManage,
-        SupportManage,
         StaffManage,
         AuditView,
         SettingsManage
@@ -55,62 +54,43 @@ public static class Permissions
         [Roles.Admin] = All,
         [Roles.OperationsManager] = new[]
         {
-            DashboardView, ProductsView, InventoryView, InventoryManage,
+            DashboardView, ProductsView, ProductsManage, CategoriesManage,
+            InventoryView, InventoryManage,
             OrdersView, OrdersManage, OrdersAssign, ReturnsManage,
-            CustomersView, SupportManage, AuditView
-        },
-        [Roles.ProductManager] = new[]
-        {
-            DashboardView, ProductsView, ProductsManage, CategoriesManage
-        },
-        [Roles.InventoryManager] = new[]
-        {
-            DashboardView, ProductsView, InventoryView, InventoryManage
+            CustomersView, FinanceView, AuditView
         },
         [Roles.OrderManager] = new[]
         {
             DashboardView, OrdersView, OrdersManage, OrdersAssign, ReturnsManage, CustomersView
         },
-        [Roles.CustomerSupportAgent] = new[]
+        [Roles.InventoryManager] = new[]
         {
-            DashboardView, OrdersView, ReturnsManage, CustomersView, SupportManage
+            DashboardView, ProductsView, InventoryView, InventoryManage
         },
         [Roles.FinanceManager] = new[]
         {
-            DashboardView, OrdersView, FinanceView, FinanceRefund, MarketingManage, AuditView
-        },
-        [Roles.MarketingManager] = new[]
-        {
-            DashboardView, ProductsView, MarketingManage, ContentManage
-        },
-        [Roles.ContentManager] = new[]
-        {
-            DashboardView, ProductsView, ContentManage
+            DashboardView, OrdersView, FinanceView, FinanceRefund, AuditView
         },
         [Roles.Customer] = Array.Empty<string>()
     };
 
-    public static IReadOnlyList<string> GetPermissionsForRoles(IEnumerable<string> roles)
-    {
-        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var role in roles)
-        {
-            if (RolePermissions.TryGetValue(role, out var perms))
-            {
-                foreach (var p in perms) set.Add(p);
-            }
-        }
-        return set.OrderBy(p => p).ToArray();
-    }
+    public static IReadOnlyList<string> GetForRole(string role) =>
+        RolePermissions.TryGetValue(role, out var perms) ? perms : Array.Empty<string>();
+
+    public static IReadOnlyList<string> GetForRoles(IEnumerable<string> roles) =>
+        roles.SelectMany(GetForRole).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+
+    public static IReadOnlyList<string> GetPermissionsForRoles(IEnumerable<string> roles) => GetForRoles(roles);
 
     public static bool UserHasPermission(ClaimsPrincipal user, string permission)
     {
-        if (user.HasClaim("permission", permission))
+        if (user?.Identity?.IsAuthenticated != true) return false;
+        if (user.IsInRole(Roles.Admin) || user.IsInRole(Roles.SuperAdmin)) return true;
+
+        if (user.HasClaim(c => c.Type == "permission" && string.Equals(c.Value, permission, StringComparison.OrdinalIgnoreCase)))
             return true;
 
-        var roles = user.Claims
-            .Where(c => c.Type == ClaimTypes.Role)
-            .Select(c => c.Value);
-        return GetPermissionsForRoles(roles).Contains(permission, StringComparer.OrdinalIgnoreCase);
+        var userRoles = user.FindAll(ClaimTypes.Role).Select(c => c.Value);
+        return GetForRoles(userRoles).Contains(permission, StringComparer.OrdinalIgnoreCase);
     }
 }

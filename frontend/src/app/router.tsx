@@ -22,7 +22,6 @@ const OrdersPage = lazy(() => import("../features/orders/OrdersPage"));
 const OrderDetailsPage = lazy(() => import("../features/orders/OrderDetailsPage"));
 const GuestOrderTrackingPage = lazy(() => import("../features/orders/GuestOrderTrackingPage"));
 const RecommendationsPage = lazy(() => import("../features/recommendations/RecommendationsPage"));
-const SupportPage = lazy(() => import("../features/support/SupportPage"));
 
 const AdminDashboard = lazy(() => import("../features/admin/AdminDashboard"));
 const AdminProductsPage = lazy(() => import("../features/admin/AdminProductsPage"));
@@ -32,8 +31,6 @@ const AdminInventoryPage = lazy(() => import("../features/admin/AdminInventoryPa
 const AdminFinancePage = lazy(() => import("../features/admin/AdminFinancePage"));
 const AdminReturnsPage = lazy(() => import("../features/admin/AdminReturnsPage"));
 const AdminCustomersPage = lazy(() => import("../features/admin/AdminCustomersPage"));
-const AdminSupportPage = lazy(() => import("../features/admin/AdminSupportPage"));
-const AdminMarketingPage = lazy(() => import("../features/admin/AdminMarketingPage"));
 const AdminStaffPage = lazy(() => import("../features/admin/AdminStaffPage"));
 const AdminAuditLogsPage = lazy(() => import("../features/admin/AdminAuditLogsPage"));
 
@@ -68,7 +65,6 @@ export const router = createBrowserRouter([
       { path: "/register", element: <PageLoader><RegisterPage /></PageLoader> },
       { path: "/forgot-password", element: <PageLoader><ForgotPasswordPage /></PageLoader> },
       { path: "/recommendations", element: <PageLoader><RecommendationsPage /></PageLoader> },
-      { path: "/support", element: <PageLoader><SupportPage /></PageLoader> },
       {
         element: <RequireAuth />,
         children: [
@@ -94,8 +90,6 @@ export const router = createBrowserRouter([
           { path: "finance", element: <PageLoader><AdminFinancePage /></PageLoader> },
           { path: "returns", element: <PageLoader><AdminReturnsPage /></PageLoader> },
           { path: "customers", element: <PageLoader><AdminCustomersPage /></PageLoader> },
-          { path: "support", element: <PageLoader><AdminSupportPage /></PageLoader> },
-          { path: "marketing", element: <PageLoader><AdminMarketingPage /></PageLoader> },
           { path: "staff", element: <PageLoader><AdminStaffPage /></PageLoader> },
           { path: "audit-logs", element: <PageLoader><AdminAuditLogsPage /></PageLoader> },
         ],

@@ -304,9 +304,6 @@ export default function Navbar() {
             <NavLink to="/orders/track" className={navClass}>
               Track Order
             </NavLink>
-            <NavLink to="/support" className={navClass}>
-              Support
-            </NavLink>
           </div>
         </nav>
       </div>

@@ -14,8 +14,6 @@ import {
   Users,
   ShieldCheck,
   FileSearch,
-  Megaphone,
-  HeadphonesIcon,
 } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { useLanguage } from "../../context/LanguageContext";
@@ -36,8 +34,6 @@ export default function AdminLayout() {
     { to: "/admin/finance", label: "Finance & Refunds", icon: Wallet, perm: "finance.view" },
     { to: "/admin/returns", label: "Returns & RMA", icon: RotateCcw, perm: "returns.manage" },
     { to: "/admin/customers", label: "Customers", icon: Users, perm: "customers.view" },
-    { to: "/admin/support", label: "Support Desk", icon: HeadphonesIcon, perm: "support.manage" },
-    { to: "/admin/marketing", label: "Marketing & CMS", icon: Megaphone, perm: "marketing.manage" },
     { to: "/admin/staff", label: "Staff & Roles", icon: ShieldCheck, perm: "staff.manage" },
     { to: "/admin/audit-logs", label: "Audit Logs", icon: FileSearch, perm: "audit.view" },
   ].filter((item) => !item.perm || hasPermission(item.perm));

@@ -34,4 +34,9 @@ public static class Roles
     public static bool IsStaffRole(string? role) =>
         !string.IsNullOrWhiteSpace(role) &&
         StaffRoles.Contains(role.Trim(), StringComparer.OrdinalIgnoreCase);
+
+    public static bool IsStaff(string? role) => IsStaffRole(role);
+
+    public static string? Normalize(string? value) =>
+        All.FirstOrDefault(r => string.Equals(r, value?.Trim(), StringComparison.OrdinalIgnoreCase));
 }
