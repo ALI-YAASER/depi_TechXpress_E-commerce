@@ -180,6 +180,42 @@ export default function LoginPage() {
               )}
             </button>
           </form>
+
+          {import.meta.env.DEV && (
+            <div className="mt-6 pt-5 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 text-center">
+                {isRTL ? "حسابات تجريبية (وضع التطوير فقط)" : "Quick Dev Login (Development Only)"}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEmail("admin@techxpress.com");
+                    setPassword("Admin12345!");
+                  }}
+                  className="p-2.5 rounded-xl border border-indigo-200 dark:border-indigo-900 bg-indigo-50/60 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-950/70 text-start transition-colors cursor-pointer"
+                >
+                  <div className="text-xs font-black text-indigo-700 dark:text-indigo-300">
+                    {isRTL ? "حساب الأدمن" : "Admin Account"}
+                  </div>
+                  <div className="text-[10px] text-slate-500 font-mono truncate">admin@techxpress.com</div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEmail("customer@techxpress.com");
+                    setPassword("Customer123!");
+                  }}
+                  className="p-2.5 rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50/60 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-950/70 text-start transition-colors cursor-pointer"
+                >
+                  <div className="text-xs font-black text-emerald-700 dark:text-emerald-300">
+                    {isRTL ? "حساب المستخدم" : "Customer Account"}
+                  </div>
+                  <div className="text-[10px] text-slate-500 font-mono truncate">customer@techxpress.com</div>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="text-center text-xs text-slate-500 dark:text-slate-400">
